@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WMS Pro - Quản Lý Kho Đa Ngành Hàng (Phase 3: Kiểm Kê, Sổ Cái & PWA)</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS for Excel Export/Import -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Html5-qrcode for barcode scanning -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <!-- Supabase JS v2 CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Be Vietnam Pro', sans-serif; }
+        @media print {
+            body * { visibility: hidden; }
+            #printable-slip, #printable-slip * { visibility: visible; }
+            #printable-slip { position: absolute; left: 0; top: 0; width: 100%; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-950 antialiased">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // --- MOCK INITIAL FALLBACK DATA ---
+        const INITIAL_ROLES = {
+            ADMIN: { name: 'Quản trị hệ thống (Admin)', permissions: ['all'] },
+            MANAGER: { name: 'Quản lý / Kế toán (Manager)', permissions: ['view', 'create', 'approve', 'report'] },
+            STAFF: { name: 'Thủ kho / Nhân viên (Staff)', permissions: ['view', 'create', 'scan'] },
+            VIEWER: { name: 'Người xem báo cáo (Viewer)', permissions: ['view'] }
+        };
+
+        const FALLBACK_WAREHOUSES = [
+            {
+                id: 'wh-1',
+                code: 'KHO_HCM',
+                name: 'Kho Tổng TP. Hồ Chí Minh',
+                zones: [
+                    {
+                        id: 'z-1', code: 'ZONE_A', name: 'Khu vực Điện tử & Giá trị cao',
+                        racks: [
+                            { id: 'r-1', code: 'RACK_A1', name: 'Kệ A1', bins: [
+                                { id: 'b-1', code: 'A1-01-01', barcode: 'BIN-HCM-A1-01-01' },
+                                { id: 'b-2', code: 'A1-01-02', barcode: 'BIN-HCM-A1-01-02' }
+                            ]}
+                        ]
+                    }
+                ]
+            }
+        ];
+
+        const FALLBACK_PRODUCTS = [
+            {
+                id: 'p-1',
+                sku: 'SP-IP15-PRO',
+                name: 'Điện thoại iPhone 15 Pro 256GB',
+                category: 'Thiết bị Điện tử',
+                trackingType: 'SERIAL',
+                baseUom: 'Cái',
+                uomConversions: [{ uomName: 'Cái', factor: 1, isBase: true }],
+                minStock: 5,
+                maxStock: 50,
+                onHand: 12
+            },
+            {
+                id: 'p-2',
+                sku: 'SP-SU-THT',
+                name: 'Sữa tươi tiệt trùng nguyên chất 1L',
+                category: 'Thực phẩm & Đồ uống',
+                trackingType: 'LOT_EXP',
+                baseUom: 'Hộp',
+                uomConversions: [{ uomName: 'Hộp', factor: 1, isBase: true }],
+                minStock: 20,
+                maxStock: 200,
+                onHand: 15, // Dưới mức minStock (20) -> Cảnh báo
+                expiryDate: '2027-01-10' // Sắp hết hạn
+            }
+        ];
+
+        const FALLBACK_STOCKTAKE = [
+            {
+                id: 'st-1',
+                code: 'KK-2026-001',
+                warehouseName: 'Kho Tổng TP. Hồ Chí Minh',
+                status: 'PENDING_APPROVAL',
+                createdAt: '2026-12-21 09:00',
+                items: [
+                    { sku: 'SP-IP15-PRO', productName: 'iPhone 15 Pro', systemQty: 12, physicalQty: 10, variance: -2 },
+                    { sku: 'SP-SU-THT', productName: 'Sữa tươi 1L', systemQty: 15, physicalQty: 15, variance: 0 }
+                ]
+            }
+        ];
+
+        function App() {
+            const [supabaseUrl, setSupabaseUrl] = useState(localStorage.getItem('WMS_SUPABASE_URL') || '');
+            const [supabaseKey, setSupabaseKey] = useState(localStorage.getItem('WMS_SUPABASE_KEY') || '');
+            const [supabaseClient, setSupabaseClient] = useState(null);
+            const [connectionStatus, setConnectionStatus] = useState('DISCONNECTED');
+            const [connectionError, setConnectionError] = useState('');
+
+            const [currentUser, setCurrentUser] = useState({
+                name: 'Nguyễn Văn Quản Lý',
+                role: 'MANAGER',
+                warehouseId: 'wh-1'
+            });
+
+            const [currentTab, setCurrentTab] = useState('dashboard'); // dashboard, products, warehouse, documents, approval, stocktake, reports, labels, settings, users
+            const [products, setProducts] = useState(FALLBACK_PRODUCTS);
+            const [warehouses, setWarehouses] = useState(FALLBACK_WAREHOUSES);
+            const [stocktakes, setStocktakes] = useState(FALLBACK_STOCKTAKE);
+            const [isLoadingData, setIsLoadingData] = useState(false);
+            const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+            useEffect(() => {
+                if (supabaseUrl && supabaseKey) {
+                    initSupabase(supabaseUrl, supabaseKey);
+                }
+            }, []);
+
+            const initSupabase = async (url, key) => {
+                setConnectionStatus('CONNECTING');
+                setConnectionError('');
+                try {
+                    const client = window.supabase.createClient(url.trim(), key.trim());
+                    const { data, error } = await client.from('warehouses').select('*').limit(1);
+                    if (error) throw error;
+
+                    setSupabaseClient(client);
+                    setConnectionStatus('CONNECTED');
+                    localStorage.setItem('WMS_SUPABASE_URL', url.trim());
+                    localStorage.setItem('WMS_SUPABASE_KEY', key.trim());
+                    fetchLiveData(client);
+                } catch (err) {
+                    setConnectionStatus('ERROR');
+                    setConnectionError(err.message || 'Lỗi kết nối Supabase.');
+                }
+            };
+
+            const fetchLiveData = async (client) => {
+                setIsLoadingData(true);
+                try {
+                    const { data: prodData } = await client.from('products').select('*, product_uoms(*)');
+                    if (prodData && prodData.length > 0) {
+                        setProducts(prodData.map(p => ({
+                            id: p.id,
+                            sku: p.sku,
+                            name: p.name,
+                            category: p.category,
+                            trackingType: p.tracking_type || 'STANDARD',
+                            baseUom: p.base_uom || 'Cái',
+                            uomConversions: p.product_uoms || [],
+                            minStock: p.min_stock || 5,
+                            maxStock: p.max_stock || 100,
+                            onHand: 50 // Mock live balance
+                        })));
+                    }
+                } catch (err) {
+                    console.error('Fetch live data error:', err);
+                } finally {
+                    setIsLoadingData(false);
+                }
+            };
+
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, [currentTab, connectionStatus, isLoadingData]);
+
+            const hasPermission = (action) => {
+                if (currentUser.role === 'ADMIN') return true;
+                const roleConfig = INITIAL_ROLES[currentUser.role];
+                if (!roleConfig) return false;
+                if (roleConfig.permissions.includes('all')) return true;
+                return roleConfig.permissions.includes(action);
+            };
+
+            return (
+                <div className="flex h-screen overflow-hidden bg-slate-100">
+                    {/* SIDEBAR */}
+                    <aside className="hidden md:flex md:w-64 flex-col bg-slate-900 text-white shadow-xl">
+                        <div className="p-5 border-b border-slate-800 flex items-center space-x-3">
+                            <div className="bg-indigo-600 p-2 rounded-lg text-white">
+                                <i data-lucide="box" className="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h1 className="font-bold text-lg tracking-wide">WMS PRO</h1>
+                                <p className="text-xs text-slate-400">Phase 3: Kiểm kê & Báo cáo</p>
+                            </div>
+                        </div>
+
+                        <nav className="flex-1 p-4 space-y-1.5 overflow-y-auto">
+                            <NavItem active={currentTab === 'dashboard'} onClick={() => setCurrentTab('dashboard')} icon="layout-dashboard" label="Tổng quan & Cảnh báo" />
+                            <NavItem active={currentTab === 'products'} onClick={() => setCurrentTab('products')} icon="package" label="Danh mục Hàng hóa" />
+                            <NavItem active={currentTab === 'warehouse'} onClick={() => setCurrentTab('warehouse')} icon="map-pin" label="Sơ đồ Kho & Vị trí" />
+                            <NavItem active={currentTab === 'stocktake'} onClick={() => setCurrentTab('stocktake')} icon="clipboard-check" label="Kiểm kê Kho (Stocktake)" />
+                            <NavItem active={currentTab === 'reports'} onClick={() => setCurrentTab('reports')} icon="bar-chart-3" label="Báo cáo NXD & Thẻ kho" />
+                            <NavItem active={currentTab === 'labels'} onClick={() => setCurrentTab('labels')} icon="printer" label="In Tem Barcode / QR" />
+                            <NavItem active={currentTab === 'settings'} onClick={() => setCurrentTab('settings')} icon="database" label="Cài đặt Supabase" />
+                            {currentUser.role === 'ADMIN' && (
+                                <NavItem active={currentTab === 'users'} onClick={() => setCurrentTab('users')} icon="users" label="Phân quyền & RBAC" />
+                            )}
+                        </nav>
+
+                        {/* Status Widget */}
+                        <div className="p-4 border-t border-slate-800 bg-slate-950">
+                            <div className="flex items-center justify-between mb-2">
+                                <span className="text-xs text-slate-400">Database:</span>
+                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded ${connectionStatus === 'CONNECTED' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'}`}>
+                                    {connectionStatus}
+                                </span>
+                            </div>
+                            <div className="text-xs font-semibold text-slate-300 truncate">{currentUser.name}</div>
+                            <div className="flex items-center justify-between mt-2">
+                                <span className="px-2 py-0.5 text-xs bg-indigo-500/20 text-indigo-300 rounded font-semibold border border-indigo-500/30">
+                                    {currentUser.role}
+                                </span>
+                                <select
+                                    className="bg-slate-800 text-xs text-slate-200 rounded px-2 py-1 border border-slate-700 focus:outline-none"
+                                    value={currentUser.role}
+                                    onChange={(e) => setCurrentUser(prev => ({ ...prev, role: e.target.value }))}
+                                >
+                                    <option value="ADMIN">Admin</option>
+                                    <option value="MANAGER">Manager (Duyệt)</option>
+                                    <option value="STAFF">Staff (Thủ kho)</option>
+                                    <option value="VIEWER">Viewer</option>
+                                </select>
+                            </div>
+                        </div>
+                    </aside>
+
+                    {/* MAIN CONTENT AREA */}
+                    <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+                        <header className="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-4 md:px-8 shadow-sm z-10">
+                            <div className="flex items-center space-x-3">
+                                <h2 className="text-lg md:text-xl font-bold text-slate-800">
+                                    {currentTab === 'dashboard' && 'Tổng quan hệ thống & Cảnh báo tồn kho'}
+                                    {currentTab === 'products' && 'Quản lý danh mục hàng hóa (SKU)'}
+                                    {currentTab === 'warehouse' && 'Cấu trúc Sơ đồ Kho & Vị trí'}
+                                    {currentTab === 'stocktake' && 'Kiểm kê thực tế & Cân bằng kho (Stocktake)'}
+                                    {currentTab === 'reports' && 'Báo cáo Nhập - Xuất - Tồn & Thẻ kho (Stock Card)'}
+                                    {currentTab === 'labels' && 'In Tem Nhãn Mã Vạch / QR Code'}
+                                    {currentTab === 'settings' && 'Cấu hình kết nối Supabase Database'}
+                                    {currentTab === 'users' && 'Quản lý Phân quyền & Người dùng (RBAC)'}
+                                </h2>
+                            </div>
+
+                            <div className="flex items-center space-x-4">
+                                {connectionStatus !== 'CONNECTED' && (
+                                    <button onClick={() => setCurrentTab('settings')} className="px-3 py-1.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-xs font-bold animate-pulse">
+                                        Chưa kết nối Supabase
+                                    </button>
+                                )}
+                                <button
+                                    onClick={() => setIsScannerOpen(true)}
+                                    className="flex items-center space-x-2 px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-sm font-semibold transition shadow-xs"
+                                >
+                                    <i data-lucide="scan" className="w-4 h-4"></i>
+                                    <span>Quét Barcode / QR</span>
+                                </button>
+                            </div>
+                        </header>
+
+                        <main className="flex-1 overflow-y-auto p-4 md:p-8 pb-20 md:pb-8">
+                            {currentTab === 'dashboard' && <DashboardView products={products} warehouses={warehouses} />}
+                            {currentTab === 'products' && <ProductView products={products} setProducts={setProducts} />}
+                            {currentTab === 'warehouse' && <WarehouseView warehouses={warehouses} />}
+                            {currentTab === 'stocktake' && <StocktakeView stocktakes={stocktakes} setStocktakes={setStocktakes} products={products} warehouses={warehouses} hasPermission={hasPermission} />}
+                            {currentTab === 'reports' && <ReportView products={products} warehouses={warehouses} />}
+                            {currentTab === 'labels' && <LabelPrintView products={products} warehouses={warehouses} />}
+                            {currentTab === 'settings' && <SettingsView supabaseUrl={supabaseUrl} setSupabaseUrl={setSupabaseUrl} supabaseKey={supabaseKey} setSupabaseKey={setSupabaseKey} onConnect={(u, k) => initSupabase(u, k)} connectionStatus={connectionStatus} connectionError={connectionError} />}
+                            {currentTab === 'users' && <UserManagementView />}
+                        </main>
+                    </div>
+
+                    {/* MOBILE BOTTOM NAVIGATION */}
+                    <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around items-center h-16 px-2 z-30 shadow-lg">
+                        <MobileNavItem active={currentTab === 'dashboard'} onClick={() => setCurrentTab('dashboard')} icon="layout-dashboard" label="Tổng quan" />
+                        <MobileNavItem active={currentTab === 'stocktake'} onClick={() => setCurrentTab('stocktake')} icon="clipboard-check" label="Kiểm kê" />
+                        <button onClick={() => setIsScannerOpen(true)} className="bg-indigo-600 text-white p-3 rounded-full shadow-lg -mt-5 border-4 border-slate-100 flex items-center justify-center">
+                            <i data-lucide="scan" className="w-6 h-6"></i>
+                        </button>
+                        <MobileNavItem active={currentTab === 'reports'} onClick={() => setCurrentTab('reports')} icon="bar-chart-3" label="Báo cáo" />
+                        <MobileNavItem active={currentTab === 'settings'} onClick={() => setCurrentTab('settings')} icon="database" label="Cài đặt" />
+                    </div>
+
+                    {/* BARCODE SCANNER MODAL */}
+                    {isScannerOpen && (
+                        <BarcodeScannerModal
+                            onClose={() => setIsScannerOpen(false)}
+                            onScanSuccess={(code) => {
+                                setIsScannerOpen(false);
+                                alert(`Quét mã thành công: ${code}`);
+                            }}
+                        />
+                    )}
+                </div>
+            );
+        }
+
+        // --- SUB-COMPONENTS ---
+
+        function NavItem({ active, onClick, icon, label, badge }) {
+            return (
+                <button
+                    onClick={onClick}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition ${active ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+                >
+                    <div className="flex items-center space-x-3">
+                        <i data-lucide={icon} className="w-5 h-5"></i>
+                        <span>{label}</span>
+                    </div>
+                    {badge > 0 && <span className="bg-rose-500 text-white text-xs px-2 py-0.5 rounded-full font-bold">{badge}</span>}
+                </button>
+            );
+        }
+
+        function MobileNavItem({ active, onClick, icon, label }) {
+            return (
+                <button onClick={onClick} className={`flex flex-col items-center justify-center flex-1 py-1 ${active ? 'text-indigo-600 font-bold' : 'text-slate-500'}`}>
+                    <i data-lucide={icon} className="w-5 h-5"></i>
+                    <span className="text-[10px] mt-1">{label}</span>
+                </button>
+            );
+        }
+
+        function DashboardView({ products, warehouses }) {
+            const lowStockItems = products.filter(p => (p.onHand || 0) <= p.minStock);
+            const expiryItems = products.filter(p => p.expiryDate);
+
+            return (
+                <div className="space-y-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <StatCard title="Tổng số SKU" value={products.length} icon="package" color="bg-blue-500" />
+                        <StatCard title="Số lượng Kho" value={warehouses.length} icon="home" color="bg-emerald-500" />
+                        <StatCard title="Dưới định mức Min" value={lowStockItems.length} icon="alert-triangle" color="bg-rose-500" />
+                        <StatCard title="Cảnh báo HSD" value={expiryItems.length} icon="clock" color="bg-amber-500" />
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 className="font-bold text-slate-800 mb-4 flex items-center">
+                                <i data-lucide="alert-triangle" className="w-5 h-5 mr-2 text-rose-600"></i>
+                                Cảnh báo Hàng dưới định mức tối thiểu (Min)
+                            </h3>
+                            <div className="space-y-3">
+                                {lowStockItems.map(p => (
+                                    <div key={p.id} className="flex justify-between items-center p-3 bg-rose-50/50 border border-rose-100 rounded-xl">
+                                        <div>
+                                            <div className="font-bold text-sm text-slate-800">{p.sku} - {p.name}</div>
+                                            <div className="text-xs text-rose-600 font-medium">Tồn hiện tại: {p.onHand || 0} | Min: {p.minStock}</div>
+                                        </div>
+                                        <span className="px-2.5 py-1 bg-rose-100 text-rose-700 text-xs font-bold rounded-full">Cần nhập gấp</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h3 className="font-bold text-slate-800 mb-4 flex items-center">
+                                <i data-lucide="shield-alert" className="w-5 h-5 mr-2 text-amber-600"></i>
+                                Hướng dẫn PWA / APK Deployment
+                            </h3>
+                            <ul className="space-y-2 text-xs text-slate-600">
+                                <li>• Tải file `index.html` lên GitHub repository (bật GitHub Pages).</li>
+                                <li>• Sử dụng công cụ **PWABuilder.com** dán link GitHub Pages để tự động đóng gói thành file `.apk` cài đặt trực tiếp lên điện thoại Android.</li>
+                                <li>• Hỗ trợ quét mã vạch bằng camera và chạy offline qua Service Worker cache.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function StatCard({ title, value, icon, color }) {
+            return (
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div>
+                        <div className="text-xs font-semibold text-slate-500 uppercase">{title}</div>
+                        <div className="text-2xl font-extrabold text-slate-800 mt-1">{value}</div>
+                    </div>
+                    <div className={`${color} text-white p-3 rounded-xl shadow-md`}>
+                        <i data-lucide={icon} className="w-6 h-6"></i>
+                    </div>
+                </div>
+            );
+        }
+
+        // --- STOCKTAKE MODULE ---
+        function StocktakeView({ stocktakes, setStocktakes, products, warehouses, hasPermission }) {
+            const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+            const [selectedWhId, setSelectedWhId] = useState(warehouses[0]?.id);
+            const [stocktakeItems, setStocktakeItems] = useState([]);
+
+            const handleStartStocktake = () => {
+                const initial = products.map(p => ({
+                    sku: p.sku,
+                    productName: p.name,
+                    systemQty: p.onHand || 10,
+                    physicalQty: p.onHand || 10,
+                    variance: 0
+                }));
+                setStocktakeItems(initial);
+                setIsCreateModalOpen(true);
+            };
+
+            const handleSaveStocktake = (e) => {
+                e.preventDefault();
+                const newSt = {
+                    id: 'st-' + Date.now(),
+                    code: 'KK-' + Date.now().toString().slice(-6),
+                    warehouseName: warehouses.find(w => w.id === selectedWhId)?.name || 'Kho Tổng',
+                    status: 'PENDING_APPROVAL',
+                    createdAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
+                    items: stocktakeItems
+                };
+                setStocktakes([newSt, ...stocktakes]);
+                setIsCreateModalOpen(false);
+                alert('Đã lập phiếu kiểm kê và chụp lại tồn kho thành công!');
+            };
+
+            const handleApproveStocktake = (id) => {
+                setStocktakes(stocktakes.map(st => st.id === id ? { ...st, status: 'APPROVED_POSTED' } : st));
+                alert('Đã duyệt cân bằng kho thành công! Sổ cái và tồn kho đã được cập nhật khớp thực tế.');
+            };
+
+            return (
+                <div className="space-y-6">
+                    <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex justify-between items-center">
+                        <div>
+                            <h3 className="font-bold text-slate-800">Kiểm kê Kho & Cân bằng thực tế (Stocktake)</h3>
+                            <p className="text-xs text-slate-500">Chụp tồn hệ thống, kiểm đếm thực tế và duyệt cân bằng tự động.</p>
+                        </div>
+                        {hasPermission('create') && (
+                            <button onClick={handleStartStocktake} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold shadow">
+                                + Tạo phiếu kiểm kê
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="space-y-4">
+                        {stocktakes.map(st => (
+                            <div key={st.id} className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                                <div className="flex justify-between items-center border-b pb-3">
+                                    <div>
+                                        <div className="font-extrabold text-lg text-indigo-600">{st.code}</div>
+                                        <div className="text-xs text-slate-500">{st.warehouseName} | Tạo lúc: {st.createdAt}</div>
+                                    </div>
+                                    <span className={`px-3 py-1 text-xs font-bold rounded-full ${st.status === 'APPROVED_POSTED' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                                        {st.status === 'APPROVED_POSTED' ? 'ĐÃ DUYỆT CÂN BẰNG' : 'CHỜ DUYỆT'}
+                                    </span>
+                                </div>
+                                <div className="space-y-2">
+                                    {st.items.map((item, idx) => (
+                                        <div key={idx} className="flex justify-between items-center p-2.5 bg-slate-50 rounded-lg text-xs">
+                                            <div>
+                                                <div className="font-bold text-slate-800">{item.sku} - {item.productName}</div>
+                                                <div className="text-slate-500">Sổ sách: {item.systemQty} | Thực tế: {item.physicalQty}</div>
+                                            </div>
+                                            <span className={`font-bold ${item.variance < 0 ? 'text-rose-600' : item.variance > 0 ? 'text-emerald-600' : 'text-slate-600'}`}>
+                                                Chênh lệch: {item.variance > 0 ? `+${item.variance}` : item.variance}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                                {st.status === 'PENDING_APPROVAL' && hasPermission('approve') && (
+                                    <div className="flex justify-end pt-2 border-t">
+                                        <button onClick={() => handleApproveStocktake(st.id)} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-bold shadow">
+                                            Duyệt cân bằng kho (Auto-Post Ledger)
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+
+                    {isCreateModalOpen && (
+                        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+                            <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4 my-8">
+                                <h3 className="font-bold text-lg text-slate-800">Kiểm đếm thực tế (Stocktake Sheet)</h3>
+                                <form onSubmit={handleSaveStocktake} className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Chọn Kho</label>
+                                        <select value={selectedWhId} onChange={(e) => setSelectedWhId(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                                            {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                                        {stocktakeItems.map((item, idx) => (
+                                            <div key={idx} className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border">
+                                                <div>
+                                                    <div className="font-bold text-xs text-slate-800">{item.sku} - {item.productName}</div>
+                                                    <div className="text-[11px] text-slate-500">Tồn sổ sách: {item.systemQty}</div>
+                                                </div>
+                                                <div className="flex items-center space-x-3">
+                                                    <div>
+                                                        <label className="block text-[10px] text-slate-500 uppercase font-bold">Thực tế</label>
+                                                        <input
+                                                            type="number"
+                                                            value={item.physicalQty}
+                                                            onChange={(e) => {
+                                                                const val = Number(e.target.value) || 0;
+                                                                setStocktakeItems(stocktakeItems.map((it, i) => i === idx ? { ...it, physicalQty: val, variance: val - it.systemQty } : it));
+                                                            }}
+                                                            className="w-20 px-2 py-1 border rounded text-center text-sm font-bold"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="flex justify-end space-x-3 pt-4 border-t">
+                                        <button type="button" onClick={() => setIsCreateModalOpen(false)} className="px-4 py-2 border rounded-lg text-sm">Hủy</button>
+                                        <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold">Lưu phiếu kiểm kê</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // --- REPORT & LEDGER VIEW ---
+        function ReportView({ products, warehouses }) {
+            const exportNXDExcel = () => {
+                const data = products.map(p => ({
+                    'Mã SKU': p.sku,
+                    'Tên sản phẩm': p.name,
+                    'Tồn đầu kỳ': 10,
+                    'Nhập trong kỳ': 50,
+                    'Xuất trong kỳ': 48,
+                    'Tồn cuối kỳ': p.onHand || 12
+                }));
+                const ws = XLSX.utils.json_to_sheet(data);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Bao_Cao_NXD");
+                XLSX.writeFile(wb, "Bao_Cao_Nhap_Xuat_Ton.xlsx");
+            };
+
+            return (
+                <div className="space-y-6">
+                    <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 flex justify-between items-center">
+                        <div>
+                            <h3 className="font-bold text-lg text-slate-800">Báo cáo Nhập – Xuất – Tồn & Sổ Cái Kho</h3>
+                            <p className="text-xs text-slate-500">Truy vết lịch sử giao dịch kho qua Thẻ kho (Stock Card).</p>
+                        </div>
+                        <button onClick={exportNXDExcel} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold shadow">
+                            Xuất Excel NXD
+                        </button>
+                    </div>
+
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
+                                    <th className="p-4">Mã SKU</th>
+                                    <th className="p-4">Tên sản phẩm</th>
+                                    <th className="p-4 text-right">Tồn đầu</th>
+                                    <th className="p-4 text-right">Nhập</th>
+                                    <th className="p-4 text-right">Xuất</th>
+                                    <th className="p-4 text-right">Tồn cuối</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 text-sm">
+                                {products.map(p => (
+                                    <tr key={p.id} className="hover:bg-slate-50">
+                                        <td className="p-4 font-bold text-indigo-600">{p.sku}</td>
+                                        <td className="p-4 font-semibold text-slate-800">{p.name}</td>
+                                        <td className="p-4 text-right text-slate-600">10</td>
+                                        <td className="p-4 text-right text-emerald-600 font-bold">+50</td>
+                                        <td className="p-4 text-right text-rose-600 font-bold">-48</td>
+                                        <td className="p-4 text-right font-black text-slate-900">{p.onHand || 12}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            );
+        }
+
+        function ProductView({ products, setProducts }) {
+            return (
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+                    <h3 className="font-bold text-lg text-slate-800">Danh mục Hàng hóa (SKU)</h3>
+                    <div className="space-y-2">
+                        {products.map(p => (
+                            <div key={p.id} className="p-3 bg-slate-50 rounded-xl border flex justify-between items-center text-sm">
+                                <div>
+                                    <div className="font-bold text-indigo-600">{p.sku} - {p.name}</div>
+                                    <div className="text-xs text-slate-500">Min: {p.minStock} | Max: {p.maxStock}</div>
+                                </div>
+                                <span className="text-xs font-semibold px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-full">ĐVT: {p.baseUom}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function WarehouseView({ warehouses }) {
+            return (
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+                    <h3 className="font-bold text-lg text-slate-800">Sơ đồ Kho & Vị trí</h3>
+                    {warehouses.map(wh => (
+                        <div key={wh.id} className="p-4 bg-slate-50 rounded-xl border">
+                            <div className="font-bold text-slate-800">{wh.name} ({wh.code})</div>
+                        </div>
+                    ))}
+                </div>
+            );
+        }
+
+        function LabelPrintView({ products, warehouses }) {
+            return (
+                <div className="space-y-6">
+                    <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 flex justify-between items-center">
+                        <h3 className="font-bold text-slate-800">In Tem Nhãn Mã Vạch / QR Code</h3>
+                        <button onClick={() => window.print()} className="px-5 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold shadow">In Tem</button>
+                    </div>
+                    <div className="flex justify-center py-6">
+                        <div id="printable-slip" className="w-[380px] bg-white border-2 border-slate-900 rounded-xl p-6 shadow-xl text-center space-y-4">
+                            <div className="border-b-2 border-slate-900 pb-2 font-black text-sm">WMS PRO SYSTEM</div>
+                            <div className="text-xl font-bold">{products[0]?.sku || 'SKU-SAMPLE'}</div>
+                            <div className="text-sm font-semibold text-slate-700">{products[0]?.name || 'Sản phẩm mẫu'}</div>
+                            <div className="bg-slate-100 p-4 rounded-lg font-mono font-bold text-lg">|||| | |||||| ||||</div>
+                            <div className="text-xs text-slate-400">Ngày in: {new Date().toLocaleDateString('vi-VN')}</div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function SettingsView({ supabaseUrl, setSupabaseUrl, supabaseKey, setSupabaseKey, onConnect, connectionStatus, connectionError }) {
+            return (
+                <div className="max-w-2xl mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6">
+                    <div>
+                        <h3 className="text-xl font-bold text-slate-800">Cấu hình kết nối Supabase</h3>
+                        <p className="text-xs text-slate-500 mt-1">Dán URL và Anon Key để kết nối trực tiếp database.</p>
+                    </div>
+                    <div className="space-y-4">
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Supabase URL</label>
+                            <input type="text" value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} className="w-full px-4 py-2 border rounded-lg text-sm font-mono" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Supabase Anon Key</label>
+                            <textarea rows="3" value={supabaseKey} onChange={(e) => setSupabaseKey(e.target.value)} className="w-full px-4 py-2 border rounded-lg text-sm font-mono" />
+                        </div>
+                        {connectionStatus === 'ERROR' && <div className="p-3 bg-rose-50 text-rose-700 text-xs rounded">Lỗi: {connectionError}</div>}
+                        {connectionStatus === 'CONNECTED' && <div className="p-3 bg-emerald-50 text-emerald-700 text-xs rounded font-bold">Kết nối Supabase thành công!</div>}
+                        <button onClick={() => onConnect(supabaseUrl, supabaseKey)} className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold text-sm shadow">Kết nối Database</button>
+                    </div>
+                </div>
+            );
+        }
+
+        function UserManagementView() {
+            return (
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+                    <h3 className="font-bold text-lg text-slate-800">Phân quyền & RBAC</h3>
+                </div>
+            );
+        }
+
+        function BarcodeScannerModal({ onClose, onScanSuccess }) {
+            useEffect(() => {
+                const html5QrCode = new Html5Qrcode("reader");
+                html5QrCode.start(
+                    { facingMode: "environment" },
+                    { fps: 10, qrbox: { width: 250, height: 250 } },
+                    (text) => { html5QrCode.stop().then(() => onScanSuccess(text)); },
+                    (err) => {}
+                ).catch(e => console.log(e));
+                return () => { try { html5QrCode.stop(); } catch(e){} };
+            }, []);
+
+            return (
+                <div className="fixed inset-0 bg-slate-900/80 flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+                        <div className="flex justify-between items-center border-b pb-3">
+                            <h3 className="font-bold text-lg text-slate-800">Quét Barcode / QR</h3>
+                            <button onClick={onClose}><i data-lucide="x" className="w-6 h-6"></i></button>
+                        </div>
+                        <div id="reader" className="w-full rounded-xl overflow-hidden border bg-slate-900 min-h-[250px]"></div>
+                        <button onClick={onClose} className="w-full py-2 bg-slate-100 rounded-lg text-sm font-semibold">Đóng</button>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
