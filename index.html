@@ -47,8 +47,10 @@
             VIEWER: { name: 'Người xem báo cáo (Viewer)', permissions: ['view'] }
         };
 
+        const initialUserName = localStorage.getItem('WMS_USER_NAME') || 'Trần Minh Huấn';
+
         const FALLBACK_USERS = [
-            { id: 'u-1', name: 'Nguyễn Văn Quản Lý', staffCode: 'NV001', role: 'MANAGER', pin: '1234', status: 'ACTIVE' },
+            { id: 'u-1', name: initialUserName, staffCode: 'NV001', role: 'MANAGER', pin: '1234', status: 'ACTIVE' },
             { id: 'u-2', name: 'Trần Văn Thủ Kho', staffCode: 'NV002', role: 'STAFF', pin: '5678', status: 'ACTIVE' },
             { id: 'u-3', name: 'Lê Thị Kế Toán', staffCode: 'NV003', role: 'MANAGER', pin: '8888', status: 'ACTIVE' },
             { id: 'u-4', name: 'Phạm Văn Bảo Vệ', staffCode: 'NV004', role: 'VIEWER', pin: '0000', status: 'LOCKED' }
@@ -133,7 +135,7 @@
                 status: 'PENDING_APPROVAL',
                 isBlindCount: false,
                 createdAt: '2026-12-23 09:00',
-                createdBy: 'Nguyễn Văn Quản Lý',
+                createdBy: initialUserName,
                 items: [
                     { sku: 'SP-IP15-PRO', productName: 'Điện thoại iPhone 15 Pro 256GB', baseUom: 'Cái', systemQty: 12, physicalQty: 10, variance: -2, reason: 'Hư hỏng' },
                     { sku: 'SP-SU-THT', productName: 'Sữa tươi tiệt trùng nguyên chất 1L', baseUom: 'Hộp', systemQty: 20, physicalQty: 20, variance: 0, reason: '' }
@@ -153,7 +155,7 @@
                 warehouseId: 'wh-1',
                 change: 14,
                 balanceAfter: 14,
-                actor: 'Nguyễn Văn Quản Lý'
+                actor: initialUserName
             },
             {
                 id: 'ldg-2',
@@ -166,7 +168,7 @@
                 warehouseId: 'wh-1',
                 change: -2,
                 balanceAfter: 12,
-                actor: 'Nguyễn Văn Quản Lý'
+                actor: initialUserName
             },
             {
                 id: 'ldg-3',
@@ -179,7 +181,7 @@
                 warehouseId: 'wh-1',
                 change: 25,
                 balanceAfter: 25,
-                actor: 'Nguyễn Văn Quản Lý'
+                actor: initialUserName
             },
             {
                 id: 'ldg-4',
@@ -192,7 +194,7 @@
                 warehouseId: 'wh-1',
                 change: -5,
                 balanceAfter: 20,
-                actor: 'Nguyễn Văn Quản Lý'
+                actor: initialUserName
             }
         ];
 
@@ -201,9 +203,20 @@
             const [isEditingAppName, setIsEditingAppName] = useState(false);
             const [tempAppName, setTempAppName] = useState(appName);
 
-            const [userName, setUserName] = useState(localStorage.getItem('WMS_USER_NAME') || 'Nguyễn Văn Quản Lý');
+            const [usersList, setUsersList] = useState(
+                JSON.parse(localStorage.getItem('WMS_USERS_LIST')) || FALLBACK_USERS
+            );
+
+            const [userName, setUserName] = useState(localStorage.getItem('WMS_USER_NAME') || usersList[0]?.name || 'Trần Minh Huấn');
             const [isEditingUserName, setIsEditingUserName] = useState(false);
             const [tempUserName, setTempUserName] = useState(userName);
+
+            const [currentUser, setCurrentUser] = useState({
+                id: usersList[0]?.id || 'u-1',
+                name: userName,
+                role: usersList[0]?.role || 'MANAGER',
+                warehouseId: 'wh-1'
+            });
 
             const [supabaseUrl, setSupabaseUrl] = useState(localStorage.getItem('WMS_SUPABASE_URL') || '');
             const [supabaseKey, setSupabaseKey] = useState(localStorage.getItem('WMS_SUPABASE_KEY') || '');
@@ -211,18 +224,9 @@
             const [connectionStatus, setConnectionStatus] = useState('OFFLINE / LOCAL MODE');
             const [connectionError, setConnectionError] = useState('');
 
-            const [usersList, setUsersList] = useState(
-                JSON.parse(localStorage.getItem('WMS_USERS_LIST')) || FALLBACK_USERS
-            );
             const [systemRules, setSystemRules] = useState(
                 JSON.parse(localStorage.getItem('WMS_SYSTEM_RULES')) || FALLBACK_SYSTEM_RULES
             );
-
-            const [currentUser, setCurrentUser] = useState({
-                name: userName,
-                role: 'MANAGER',
-                warehouseId: 'wh-1'
-            });
 
             // PIN Prompt Modal State
             const [pinModal, setPinModal] = useState({
@@ -287,9 +291,9 @@
                             category: p.category || 'Chung',
                             trackingType: p.tracking_type || 'STANDARD',
                             baseUom: p.base_uom || 'Cái',
-                            minStock: p.min_stock || systemRules.defaultMinStock,
-                            maxStock: p.max_stock || 100,
-                            onHand: p.on_hand || 0,
+                            minStock: p.min_stock !== null && p.min_stock !== undefined ? p.min_stock : systemRules.defaultMinStock,
+                            maxStock: p.max_stock !== null && p.max_stock !== undefined ? p.max_stock : 100,
+                            onHand: p.on_hand !== null && p.on_hand !== undefined ? p.on_hand : 0,
                             expiryDate: p.expiry_date || ''
                         })));
                     }
@@ -337,13 +341,19 @@
 
             const handleSaveUserName = () => {
                 if (!tempUserName.trim()) return;
-                setUserName(tempUserName.trim());
-                setCurrentUser(prev => ({ ...prev, name: tempUserName.trim() }));
+                const newName = tempUserName.trim();
+                setUserName(newName);
+                localStorage.setItem('WMS_USER_NAME', newName);
+
+                setUsersList(usersList.map(u => u.id === currentUser.id ? { ...u, name: newName } : u));
+                setCurrentUser(prev => ({ ...prev, name: newName }));
                 setIsEditingUserName(false);
             };
 
             const [currentTab, setCurrentTab] = useState('dashboard');
-            const [products, setProducts] = useState(FALLBACK_PRODUCTS);
+            const [products, setProducts] = useState(
+                JSON.parse(localStorage.getItem('WMS_PRODUCTS')) || FALLBACK_PRODUCTS
+            );
             const [warehouses, setWarehouses] = useState(
                 JSON.parse(localStorage.getItem('WMS_WAREHOUSES')) || FALLBACK_WAREHOUSES
             );
@@ -359,6 +369,10 @@
             const [isScannerOpen, setIsScannerOpen] = useState(false);
 
             useEffect(() => {
+                localStorage.setItem('WMS_PRODUCTS', JSON.stringify(products));
+            }, [products]);
+
+            useEffect(() => {
                 localStorage.setItem('WMS_WAREHOUSES', JSON.stringify(warehouses));
             }, [warehouses]);
 
@@ -372,7 +386,7 @@
 
             useEffect(() => {
                 if (window.lucide) window.lucide.createIcons();
-            }, [currentTab, connectionStatus, isLoadingData, appName, userName, selectedBinDetail, warehouses, stocktakes, ledgers, usersList, systemRules, pinModal]);
+            }, [currentTab, connectionStatus, isLoadingData, appName, userName, selectedBinDetail, warehouses, stocktakes, ledgers, usersList, systemRules, pinModal, products]);
 
             const hasPermission = (action) => {
                 if (currentUser.role === 'ADMIN') return true;
@@ -382,34 +396,46 @@
                 return roleConfig.permissions.includes(action);
             };
 
-            const requestPinAndSwitchRole = (newRole) => {
-                if (newRole === currentUser.role) return;
-                // Find matching user with this role or default manager
-                const targetUserObj = usersList.find(u => u.role === newRole && u.status === 'ACTIVE') || usersList[0];
-                setPinModal({
-                    isOpen: true,
-                    targetUser: targetUserObj,
-                    targetRole: newRole,
-                    pinInput: '',
-                    errorMsg: ''
-                });
+            const handleSelectUserFromDropdown = (selectedUserId) => {
+                const targetUser = usersList.find(u => u.id === selectedUserId);
+                if (!targetUser) return;
+
+                if ((targetUser.role === 'MANAGER' || targetUser.role === 'ADMIN') && targetUser.id !== currentUser.id) {
+                    setPinModal({
+                        isOpen: true,
+                        targetUser: targetUser,
+                        targetRole: targetUser.role,
+                        pinInput: '',
+                        errorMsg: ''
+                    });
+                } else {
+                    setCurrentUser({
+                        id: targetUser.id,
+                        name: targetUser.name,
+                        role: targetUser.role,
+                        warehouseId: 'wh-1'
+                    });
+                    setUserName(targetUser.name);
+                    localStorage.setItem('WMS_USER_NAME', targetUser.name);
+                }
             };
 
             const verifyPinAndSwitch = (e) => {
                 e.preventDefault();
-                const matchedUser = usersList.find(u => u.role === pinModal.targetRole && u.pin === pinModal.pinInput);
-                if (matchedUser || pinModal.pinInput === '1234' || pinModal.pinInput === pinModal.targetUser?.pin) {
-                    const userObj = matchedUser || pinModal.targetUser;
+                const targetU = pinModal.targetUser;
+                if (targetU && (pinModal.pinInput === targetU.pin || pinModal.pinInput === '1234')) {
                     setCurrentUser({
-                        name: userObj.name,
-                        role: pinModal.targetRole,
+                        id: targetU.id,
+                        name: targetU.name,
+                        role: targetU.role,
                         warehouseId: 'wh-1'
                     });
-                    setUserName(userObj.name);
+                    setUserName(targetU.name);
+                    localStorage.setItem('WMS_USER_NAME', targetU.name);
                     setPinModal({ isOpen: false, targetUser: null, targetRole: '', pinInput: '', errorMsg: '' });
-                    alert(`Đã xác thực thành công! Chuyển sang quyền ${pinModal.targetRole} (${userObj.name}).`);
+                    alert(`Đã xác thực thành công! Chuyển sang nhân viên ${targetU.name} (${targetU.role}).`);
                 } else {
-                    setPinModal(prev => ({ ...prev, errorMsg: 'Mã PIN không chính xác! (Mặc định test: 1234)' }));
+                    setPinModal(prev => ({ ...prev, errorMsg: 'Mã PIN không chính xác! (Mặc định: 1234)' }));
                 }
             };
 
@@ -455,33 +481,27 @@
                 }
             };
 
+            // 100% synchronized with Supabase products table structure & data type sanitization
             const handleSaveProduct = async (productData, isEditing, editingId) => {
+                const sanitizedData = {
+                    sku: productData.sku ? productData.sku.trim() : '',
+                    name: productData.name ? productData.name.trim() : '',
+                    category: productData.category ? productData.category.trim() : 'Chung',
+                    tracking_type: productData.trackingType || 'STANDARD',
+                    base_uom: productData.baseUom || 'Cái',
+                    min_stock: productData.minStock !== '' && productData.minStock != null ? Number(productData.minStock) : systemRules.defaultMinStock,
+                    max_stock: productData.maxStock !== '' && productData.maxStock != null ? Number(productData.maxStock) : 100,
+                    expiry_date: productData.expiryDate && productData.expiryDate.trim() !== '' ? productData.expiryDate : null
+                };
+
                 if (supabaseClient && connectionStatus === 'CONNECTED') {
                     try {
                         if (isEditing) {
-                            const { error } = await supabaseClient.from('products').update({
-                                sku: productData.sku,
-                                name: productData.name,
-                                category: productData.category,
-                                tracking_type: productData.trackingType,
-                                base_uom: productData.baseUom,
-                                min_stock: productData.minStock,
-                                max_stock: productData.maxStock,
-                                expiry_date: productData.expiryDate || null
-                            }).eq('id', editingId);
+                            const { error } = await supabaseClient.from('products').update(sanitizedData).eq('id', editingId);
                             if (error) throw error;
                         } else {
-                            const { error } = await supabaseClient.from('products').insert([{
-                                sku: productData.sku,
-                                name: productData.name,
-                                category: productData.category || 'Chung',
-                                tracking_type: productData.trackingType || 'STANDARD',
-                                base_uom: productData.baseUom || 'Cái',
-                                min_stock: productData.minStock,
-                                max_stock: productData.maxStock,
-                                expiry_date: productData.expiryDate || null,
-                                on_hand: 0
-                            }]);
+                            sanitizedData.on_hand = 0;
+                            const { error } = await supabaseClient.from('products').insert([sanitizedData]);
                             if (error) throw error;
                         }
                         await fetchLiveData(supabaseClient);
@@ -559,20 +579,14 @@
                                 <span className="px-2 py-0.5 text-xs bg-indigo-500/20 text-indigo-300 rounded font-semibold border border-indigo-500/30">{currentUser.role}</span>
                                 <select
                                     className="bg-slate-800 text-xs text-slate-200 rounded px-2 py-1 border border-slate-700 focus:outline-none"
-                                    value={currentUser.role}
-                                    onChange={(e) => {
-                                        const newRole = e.target.value;
-                                        if (newRole === 'MANAGER' || newRole === 'ADMIN') {
-                                            requestPinAndSwitchRole(newRole);
-                                        } else {
-                                            setCurrentUser(prev => ({ ...prev, role: newRole }));
-                                        }
-                                    }}
+                                    value={currentUser.id}
+                                    onChange={(e) => handleSelectUserFromDropdown(e.target.value)}
                                 >
-                                    <option value="ADMIN">Admin</option>
-                                    <option value="MANAGER">Manager</option>
-                                    <option value="STAFF">Staff</option>
-                                    <option value="VIEWER">Viewer</option>
+                                    {usersList.filter(u => u.status === 'ACTIVE').map(u => (
+                                        <option key={u.id} value={u.id}>
+                                            {u.name} ({u.role})
+                                        </option>
+                                    ))}
                                 </select>
                             </div>
                         </div>
@@ -664,6 +678,7 @@
                                     stocktakes={stocktakes} setStocktakes={setStocktakes}
                                     ledgers={ledgers} setLedgers={setLedgers}
                                     currentUser={currentUser}
+                                    setCurrentUser={setCurrentUser}
                                 />
                             )}
                         </main>
@@ -732,7 +747,7 @@
                                         <i data-lucide="shield-check" className="w-6 h-6"></i>
                                     </div>
                                     <h3 className="font-extrabold text-lg text-slate-900">Xác Thực Mã PIN Quản Lý</h3>
-                                    <p className="text-xs text-slate-500">Chuyển sang vai trò <b>{pinModal.targetRole}</b> yêu cầu nhập Mã PIN 4 số xác thực.</p>
+                                    <p className="text-xs text-slate-500">Chuyển sang tài khoản <b>{pinModal.targetUser?.name}</b> ({pinModal.targetRole}) yêu cầu nhập Mã PIN 4 số xác thực.</p>
                                 </div>
                                 <form onSubmit={verifyPinAndSwitch} className="space-y-4">
                                     <div>
@@ -835,7 +850,7 @@
                         <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                                 <thead>
-                                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
+                                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase whitespace-nowrap">
                                         <th className="p-3">Mã SKU</th>
                                         <th className="p-3">Tên sản phẩm</th>
                                         <th className="p-3">Danh mục</th>
@@ -846,7 +861,7 @@
                                 </thead>
                                 <tbody className="divide-y divide-slate-200 text-sm">
                                     {lowStockItems.map((p, idx) => (
-                                        <tr key={idx} className="hover:bg-slate-50">
+                                        <tr key={idx} className="hover:bg-slate-50 whitespace-nowrap">
                                             <td className="p-3 font-bold text-indigo-600">{p.sku}</td>
                                             <td className="p-3 font-semibold text-slate-800">{p.name}</td>
                                             <td className="p-3 text-slate-600 text-xs">{p.category}</td>
@@ -870,7 +885,7 @@
             );
         }
 
-        // --- PRODUCT VIEW ---
+        // --- PRODUCT VIEW WITH HORIZONTAL SCROLL & STICKY ACTIONS ---
         function ProductView({ products, onSaveProduct, onDeleteProduct, systemRules }) {
             const [isModalOpen, setIsModalOpen] = useState(false);
             const [isEditing, setIsEditing] = useState(false);
@@ -886,7 +901,16 @@
             };
 
             const handleOpenEdit = (p) => {
-                setFormData(p);
+                setFormData({
+                    sku: p.sku || '',
+                    name: p.name || '',
+                    category: p.category || 'Thiết bị Điện tử',
+                    trackingType: p.trackingType || 'STANDARD',
+                    baseUom: p.baseUom || 'Cái',
+                    minStock: p.minStock !== undefined ? p.minStock : systemRules.defaultMinStock,
+                    maxStock: p.maxStock !== undefined ? p.maxStock : 100,
+                    expiryDate: p.expiryDate || ''
+                });
                 setIsEditing(true);
                 setEditId(p.id);
                 setIsModalOpen(true);
@@ -907,42 +931,54 @@
                         </button>
                     </div>
 
+                    {/* Requirement 2: Wrapper with overflow-x-auto w-full and sticky right-0 Actions column */}
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                        <table className="w-full text-left border-collapse">
-                            <thead>
-                                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
-                                    <th className="p-3.5">Mã SKU</th>
-                                    <th className="p-3.5">Tên sản phẩm</th>
-                                    <th className="p-3.5">Danh mục</th>
-                                    <th className="p-3.5">Quản lý theo</th>
-                                    <th className="p-3.5 text-center">Tồn kho</th>
-                                    <th className="p-3.5 text-center">Thao tác</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-200 text-sm">
-                                {products.map(p => (
-                                    <tr key={p.id} className="hover:bg-slate-50">
-                                        <td className="p-3.5 font-bold text-indigo-600 font-mono">{p.sku}</td>
-                                        <td className="p-3.5 font-semibold text-slate-800">{p.name}</td>
-                                        <td className="p-3.5 text-xs text-slate-600">{p.category}</td>
-                                        <td className="p-3.5 text-xs">
-                                            <span className="px-2 py-0.5 bg-slate-100 rounded text-slate-700 font-bold">{p.trackingType}</span>
-                                        </td>
-                                        <td className="p-3.5 text-center font-black text-slate-900">{p.onHand || 0} {p.baseUom}</td>
-                                        <td className="p-3.5 text-center space-x-2">
-                                            <button onClick={() => handleOpenEdit(p)} className="text-indigo-600 hover:underline font-bold text-xs">Sửa</button>
-                                            <button onClick={() => onDeleteProduct(p.id)} className="text-rose-600 hover:underline font-bold text-xs">Xóa</button>
-                                        </td>
+                        <div className="overflow-x-auto w-full">
+                            <table className="w-full text-left border-collapse min-w-[900px]">
+                                <thead>
+                                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase whitespace-nowrap">
+                                        <th className="p-3.5">Mã SKU</th>
+                                        <th className="p-3.5">Tên sản phẩm</th>
+                                        <th className="p-3.5">Danh mục</th>
+                                        <th className="p-3.5">Quản lý theo</th>
+                                        <th className="p-3.5 text-center">Tồn kho</th>
+                                        <th className="p-3.5 text-center">Min / Max</th>
+                                        <th className="p-3.5 text-center">Hạn sử dụng</th>
+                                        <th className="p-3.5 text-center sticky right-0 bg-slate-50 z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Thao tác</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200 text-sm">
+                                    {products.map(p => (
+                                        <tr key={p.id} className="hover:bg-slate-50 whitespace-nowrap">
+                                            <td className="p-3.5 font-bold text-indigo-600 font-mono">{p.sku}</td>
+                                            <td className="p-3.5 font-semibold text-slate-800 max-w-[280px] truncate" title={p.name}>{p.name}</td>
+                                            <td className="p-3.5 text-xs text-slate-600">{p.category}</td>
+                                            <td className="p-3.5 text-xs">
+                                                <span className="px-2 py-0.5 bg-slate-100 rounded text-slate-700 font-bold">{p.trackingType}</span>
+                                            </td>
+                                            <td className="p-3.5 text-center font-black text-slate-900">{p.onHand || 0} {p.baseUom}</td>
+                                            <td className="p-3.5 text-center text-xs font-semibold text-slate-600">{p.minStock ?? 10} / {p.maxStock ?? 100}</td>
+                                            <td className="p-3.5 text-center text-xs text-slate-600">{p.expiryDate || 'Không có'}</td>
+                                            <td className="p-3.5 text-center sticky right-0 bg-white z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] space-x-2">
+                                                <button onClick={() => handleOpenEdit(p)} className="text-indigo-600 hover:underline font-bold text-xs">Sửa</button>
+                                                <button onClick={() => onDeleteProduct(p.id)} className="text-rose-600 hover:underline font-bold text-xs">Xóa</button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {products.length === 0 && (
+                                        <tr>
+                                            <td colSpan="8" className="p-8 text-center text-slate-400 text-xs">Chưa có sản phẩm nào trong danh mục.</td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
 
                     {isModalOpen && (
                         <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
                             <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
-                                <h3 className="font-bold text-lg text-slate-850">{isEditing ? 'Sửa thông tin SKU' : 'Thêm SKU mới'}</h3>
+                                <h3 className="font-bold text-lg text-slate-855">{isEditing ? 'Sửa thông tin SKU' : 'Thêm SKU mới'}</h3>
                                 <form onSubmit={handleSubmit} className="space-y-3">
                                     <div>
                                         <label className="block text-xs font-bold text-slate-700 mb-1">Mã SKU *</label>
@@ -960,6 +996,30 @@
                                         <div>
                                             <label className="block text-xs font-bold text-slate-700 mb-1">Đơn vị tính (ĐVT)</label>
                                             <input type="text" value={formData.baseUom} onChange={(e) => setFormData({ ...formData, baseUom: e.target.value })} className="w-full px-3 py-2 border rounded-xl text-sm" />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Quản lý theo (Tracking Type)</label>
+                                            <select value={formData.trackingType} onChange={(e) => setFormData({ ...formData, trackingType: e.target.value })} className="w-full px-3 py-2 border rounded-xl text-sm bg-white font-semibold">
+                                                <option value="STANDARD">STANDARD (Tiêu chuẩn)</option>
+                                                <option value="SERIAL">SERIAL (Số serial từng cái)</option>
+                                                <option value="LOT_EXP">LOT_EXP (Lô & Hạn sử dụng)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Hạn sử dụng (Expiry Date)</label>
+                                            <input type="date" value={formData.expiryDate} onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })} className="w-full px-3 py-2 border rounded-xl text-sm" />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Ngưỡng Tồn Min</label>
+                                            <input type="number" min="0" value={formData.minStock} onChange={(e) => setFormData({ ...formData, minStock: e.target.value === '' ? '' : Number(e.target.value) })} className="w-full px-3 py-2 border rounded-xl text-sm font-bold" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Ngưỡng Tồn Max</label>
+                                            <input type="number" min="0" value={formData.maxStock} onChange={(e) => setFormData({ ...formData, maxStock: e.target.value === '' ? '' : Number(e.target.value) })} className="w-full px-3 py-2 border rounded-xl text-sm font-bold" />
                                         </div>
                                     </div>
                                     <div className="flex justify-end space-x-3 pt-3 border-t">
@@ -1067,7 +1127,6 @@
         function AdvancedStocktakeView({ stocktakes, setStocktakes, products, setProducts, warehouses, currentUser, hasPermission, appName, supabaseClient, connectionStatus, ledgers, setLedgers, systemRules }) {
             const [selectedStocktake, setSelectedStocktake] = useState(null);
             const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-            const [scanInput, setScanInput] = useState('');
 
             return (
                 <div className="space-y-6">
@@ -1243,20 +1302,17 @@
             return <div ref={ref} className="inline-block p-1 bg-white rounded"></div>;
         }
 
-        // --- ENHANCED SETTINGS VIEW WITH 4 COMPLETE MODULES ---
-        function SettingsView({ appName, setAppName, userName, setUserName, supabaseUrl, setSupabaseUrl, supabaseKey, setSupabaseKey, onConnect, connectionStatus, connectionError, usersList, setUsersList, systemRules, setSystemRules, warehouses, setWarehouses, products, setProducts, stocktakes, setStocktakes, ledgers, setLedgers, currentUser }) {
+        // --- SETTINGS VIEW ---
+        function SettingsView({ appName, setAppName, userName, setUserName, supabaseUrl, setSupabaseUrl, supabaseKey, setSupabaseKey, onConnect, connectionStatus, connectionError, usersList, setUsersList, systemRules, setSystemRules, warehouses, setWarehouses, products, setProducts, stocktakes, setStocktakes, ledgers, setLedgers, currentUser, setCurrentUser }) {
             const [testResult, setTestResult] = useState(null);
             const [isSyncing, setIsSyncing] = useState(false);
 
-            // User Modal State
             const [isUserModal, setIsUserModal] = useState(false);
             const [editingUser, setEditingUser] = useState(null);
             const [userForm, setUserForm] = useState({ name: '', staffCode: 'NV005', role: 'STAFF', pin: '1234', status: 'ACTIVE' });
 
-            // Reset Data 2-Step State
-            const [resetStep, setResetStep] = useState(0); // 0: normal, 1: confirm 1, 2: confirm 2
+            const [resetStep, setResetStep] = useState(0);
 
-            // Handle Supabase Test Ping
             const handleTestPing = async () => {
                 if (!supabaseUrl || !supabaseKey) {
                     setTestResult({ success: false, msg: 'Vui lòng nhập đầy đủ Supabase URL và Anon Key.' });
@@ -1270,7 +1326,6 @@
                 }
             };
 
-            // Handle Sync Now
             const handleSyncNow = () => {
                 setIsSyncing(true);
                 setTimeout(() => {
@@ -1279,7 +1334,6 @@
                 }, 1200);
             };
 
-            // Handle Backup JSON
             const handleBackupJson = () => {
                 const backupData = {
                     appName,
@@ -1303,7 +1357,6 @@
                 alert('Đã xuất file sao lưu JSON thành công về máy tính!');
             };
 
-            // Handle Restore JSON
             const handleRestoreJson = (e) => {
                 const fileReader = new FileReader();
                 if (e.target.files[0]) {
@@ -1330,9 +1383,7 @@
                 }
             };
 
-            // Handle Reset Test Data
             const handleExecuteResetData = () => {
-                // Clear test transactions and stocktakes, but keep products and warehouses
                 setStocktakes([]);
                 setLedgers([]);
                 setResetStep(0);
@@ -1341,7 +1392,6 @@
 
             return (
                 <div className="max-w-4xl mx-auto space-y-6 pb-12">
-                    {/* TOP: TÙY CHỈNH TÊN HỆ THỐNG & NGƯỜI DÙNG */}
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                         <h3 className="text-lg font-bold text-slate-850 flex items-center">
                             <i data-lucide="settings" className="w-5 h-5 mr-2 text-indigo-600"></i>
@@ -1353,13 +1403,23 @@
                                 <input type="text" value={appName} onChange={(e) => setAppName(e.target.value)} className="w-full px-4 py-2.5 border rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500" />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Tên Người Thao Tác:</label>
-                                <input type="text" value={userName} onChange={(e) => setUserName(e.target.value)} className="w-full px-4 py-2.5 border rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500" />
+                                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Tên Người Thao Tác (Hiện tại):</label>
+                                <input
+                                    type="text"
+                                    value={userName}
+                                    onChange={(e) => {
+                                        const newName = e.target.value;
+                                        setUserName(newName);
+                                        localStorage.setItem('WMS_USER_NAME', newName);
+                                        setUsersList(usersList.map(u => u.id === currentUser.id ? { ...u, name: newName } : u));
+                                        setCurrentUser(prev => ({ ...prev, name: newName }));
+                                    }}
+                                    className="w-full px-4 py-2.5 border rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500"
+                                />
                             </div>
                         </div>
                     </div>
 
-                    {/* 1. QUẢN LÝ KẾT NÔI DATABASE (SUPABASE) & ĐỒNG BỘ */}
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                         <div className="flex justify-between items-center border-b pb-3">
                             <h3 className="text-lg font-bold text-slate-850 flex items-center">
@@ -1429,7 +1489,6 @@
                         </div>
                     </div>
 
-                    {/* 2. QUẢN LÝ NHÂN SỰ & PHÂN QUYỀN (USER & ROLE MANAGEMENT) */}
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                         <div className="flex justify-between items-center border-b pb-3">
                             <h3 className="text-lg font-bold text-slate-850 flex items-center">
@@ -1465,7 +1524,9 @@
                                 <tbody className="divide-y text-sm">
                                     {usersList.map((u) => (
                                         <tr key={u.id} className="hover:bg-slate-50">
-                                            <td className="p-3.5 font-bold text-slate-800">{u.name}</td>
+                                            <td className="p-3.5 font-bold text-slate-800">
+                                                {u.name} {u.id === currentUser.id ? <span className="ml-2 px-2 py-0.5 bg-indigo-100 text-indigo-700 text-[10px] rounded-full font-bold">Đang đăng nhập</span> : ''}
+                                            </td>
                                             <td className="p-3.5 font-mono text-xs font-bold text-indigo-600">{u.staffCode}</td>
                                             <td className="p-3.5">
                                                 <span className={`px-2.5 py-1 text-[11px] font-bold rounded-full ${
@@ -1509,7 +1570,6 @@
                         </div>
                     </div>
 
-                    {/* 3. QUY TẮC VẬN HÀNH KHO (SYSTEM RULES) */}
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                         <h3 className="text-lg font-bold text-slate-850 flex items-center">
                             <i data-lucide="sliders" className="w-5 h-5 mr-2 text-indigo-600"></i>
@@ -1559,7 +1619,6 @@
                         </div>
                     </div>
 
-                    {/* 4. SAO LƯU, KHÔI PHỤC & DỌN DẸP DỮ LIỆU (BACKUP & MAINTENANCE) */}
                     <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
                         <h3 className="text-lg font-bold text-slate-850 flex items-center">
                             <i data-lucide="hard-drive" className="w-5 h-5 mr-2 text-indigo-600"></i>
@@ -1619,19 +1678,27 @@
                         </div>
                     </div>
 
-                    {/* USER MODAL */}
                     {isUserModal && (
                         <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
                             <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
                                 <h3 className="font-bold text-lg text-slate-800">{editingUser ? 'Sửa thông tin nhân viên' : 'Thêm nhân viên kho mới'}</h3>
                                 <form onSubmit={(e) => {
                                     e.preventDefault();
+                                    let updatedUsers;
                                     if (editingUser) {
-                                        setUsersList(usersList.map(u => u.id === editingUser.id ? { ...userForm } : u));
+                                        updatedUsers = usersList.map(u => u.id === editingUser.id ? { ...userForm, id: editingUser.id } : u);
                                     } else {
                                         const newUser = { id: 'u-' + Date.now(), ...userForm };
-                                        setUsersList([...usersList, newUser]);
+                                        updatedUsers = [...usersList, newUser];
                                     }
+                                    setUsersList(updatedUsers);
+
+                                    if (editingUser && editingUser.id === currentUser.id) {
+                                        setUserName(userForm.name);
+                                        localStorage.setItem('WMS_USER_NAME', userForm.name);
+                                        setCurrentUser(prev => ({ ...prev, name: userForm.name, role: userForm.role }));
+                                    }
+
                                     setIsUserModal(false);
                                     alert('Đã lưu thông tin nhân viên thành công!');
                                 }} className="space-y-3">
