@@ -3191,7 +3191,7 @@
         }
 
         // --- SETTINGS VIEW ---
-        function SettingsView({ appName, setAppName, userName, setUserName, supabaseUrl, setSupabaseUrl, supabaseKey, setSupabaseKey, onConnect, connectionStatus, connectionError, usersList, setUsersList, systemRules, setSystemRules, warehouses, setWarehouses, products, setProducts, stocktakes, setStocktakes, ledgers, setLedgers, currentUser, setCurrentUser }) {
+        function SettingsView({supabaseClient, appName, setAppName, userName, setUserName, supabaseUrl, setSupabaseUrl, supabaseKey, setSupabaseKey, onConnect, connectionStatus, connectionError, usersList, setUsersList, systemRules, setSystemRules, warehouses, setWarehouses, products, setProducts, stocktakes, setStocktakes, ledgers, setLedgers, currentUser, setCurrentUser }) {
             const [testResult, setTestResult] = useState(null);
             const [isSyncing, setIsSyncing] = useState(false);
 
