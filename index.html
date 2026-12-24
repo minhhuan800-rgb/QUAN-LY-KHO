@@ -28,8 +28,9 @@
         body { font-family: 'Be Vietnam Pro', sans-serif; }
         @media print {
             body * { visibility: hidden; }
-            #printable-labels, #printable-labels *, #printable-slip, #printable-slip * { visibility: visible; }
-            #printable-labels, #printable-slip { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; }
+            #printable-labels, #printable-labels *, #printable-slip, #printable-slip *, #printable-qr-label, #printable-qr-label *, #printable-stocktake, #printable-stocktake *, #printable-report, #printable-report * { visibility: visible; }
+            #printable-labels, #printable-slip, #printable-qr-label, #printable-stocktake, #printable-report { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; background: white; }
+            .label-card { break-inside: avoid; page-break-inside: avoid; }
         }
     </style>
 </head>
@@ -57,7 +58,7 @@
         ];
 
         const FALLBACK_SYSTEM_RULES = {
-            issueMethod: 'FIFO', // FIFO or FEFO
+            issueMethod: 'FIFO',
             defaultMinStock: 10,
             prefixPn: 'PN',
             prefixPx: 'PX',
@@ -129,13 +130,13 @@
         const FALLBACK_STOCKTAKE = [
             {
                 id: 'st-1',
-                code: 'KK-2026-001',
+                code: 'KK-20261223-001',
                 warehouseId: 'wh-1',
                 warehouseName: 'Kho Tổng TP. Hồ Chí Minh',
                 status: 'PENDING_APPROVAL',
-                isBlindCount: false,
                 createdAt: '2026-12-23 09:00',
                 createdBy: initialUserName,
+                note: 'Kiểm kê định kỳ tháng 12',
                 items: [
                     { sku: 'SP-IP15-PRO', productName: 'Điện thoại iPhone 15 Pro 256GB', baseUom: 'Cái', systemQty: 12, physicalQty: 10, variance: -2, reason: 'Hư hỏng' },
                     { sku: 'SP-SU-THT', productName: 'Sữa tươi tiệt trùng nguyên chất 1L', baseUom: 'Hộp', systemQty: 20, physicalQty: 20, variance: 0, reason: '' }
@@ -228,7 +229,6 @@
                 JSON.parse(localStorage.getItem('WMS_SYSTEM_RULES')) || FALLBACK_SYSTEM_RULES
             );
 
-            // PIN Prompt Modal State
             const [pinModal, setPinModal] = useState({
                 isOpen: false,
                 targetUser: null,
@@ -238,6 +238,7 @@
             });
 
             const [selectedBinDetail, setSelectedBinDetail] = useState(null);
+            const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
 
             useEffect(() => {
                 document.title = `${appName} - Quản Lý Kho Đa Ngành Hàng`;
@@ -386,7 +387,7 @@
 
             useEffect(() => {
                 if (window.lucide) window.lucide.createIcons();
-            }, [currentTab, connectionStatus, isLoadingData, appName, userName, selectedBinDetail, warehouses, stocktakes, ledgers, usersList, systemRules, pinModal, products]);
+            }, [currentTab, connectionStatus, isLoadingData, appName, userName, selectedBinDetail, warehouses, stocktakes, ledgers, usersList, systemRules, pinModal, products, isHelpModalOpen]);
 
             const hasPermission = (action) => {
                 if (currentUser.role === 'ADMIN') return true;
@@ -481,7 +482,6 @@
                 }
             };
 
-            // 100% synchronized with Supabase products table structure & data type sanitization
             const handleSaveProduct = async (productData, isEditing, editingId) => {
                 const sanitizedData = {
                     sku: productData.sku ? productData.sku.trim() : '',
@@ -564,6 +564,16 @@
                             <NavItem active={currentTab === 'settings'} onClick={() => setCurrentTab('settings')} icon="database" label="Cài đặt hệ thống" />
                         </nav>
 
+                        <div className="px-4 pb-3">
+                            <button
+                                onClick={() => setIsHelpModalOpen(true)}
+                                className="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-amber-300 hover:bg-slate-800 hover:text-amber-200 transition border border-amber-500/30 bg-amber-500/10 shadow-sm"
+                            >
+                                <i data-lucide="help-circle" className="w-5 h-5"></i>
+                                <span className="font-bold">Hướng dẫn sử dụng</span>
+                            </button>
+                        </div>
+
                         <div className="p-4 border-t border-slate-800 bg-slate-950">
                             <div className="flex items-center justify-between mb-2">
                                 <span className="text-xs text-slate-400">Database:</span>
@@ -578,7 +588,7 @@
                             <div className="flex items-center justify-between mt-2">
                                 <span className="px-2 py-0.5 text-xs bg-indigo-500/20 text-indigo-300 rounded font-semibold border border-indigo-500/30">{currentUser.role}</span>
                                 <select
-                                    className="bg-slate-800 text-xs text-slate-200 rounded px-2 py-1 border border-slate-700 focus:outline-none"
+                                    className="bg-slate-800 text-xs text-slate-200 rounded px-2 py-1 border border-slate-700 focus:outline-none w-full max-w-full truncate text-left overflow-hidden ml-2"
                                     value={currentUser.id}
                                     onChange={(e) => handleSelectUserFromDropdown(e.target.value)}
                                 >
@@ -602,7 +612,7 @@
                                     {currentTab === 'warehouse' && 'Cấu trúc Sơ đồ Kho & Vị trí'}
                                     {currentTab === 'stocktake' && 'Kiểm kê thực tế & Cân bằng kho (Stocktake)'}
                                     {currentTab === 'reports' && 'Báo cáo Nhập - Xuất - Tồn & Thẻ kho'}
-                                    {currentTab === 'labels' && 'In Tem Nhãn Mã Vạch / QR Code'}
+                                    {currentTab === 'labels' && 'In Tem Nhãn Mã Vạch / QR Code Chuyên Nghiệp'}
                                     {currentTab === 'settings' && 'Cấu hình hệ thống & Kết nối Database'}
                                 </h2>
                             </div>
@@ -613,6 +623,9 @@
                                         Offline / Local Mode
                                     </button>
                                 )}
+                                <button onClick={() => setIsHelpModalOpen(true)} className="md:hidden p-2 bg-amber-50 text-amber-700 border border-amber-200 rounded-lg text-sm font-bold" title="Hướng dẫn sử dụng">
+                                    <i data-lucide="help-circle" className="w-5 h-5"></i>
+                                </button>
                                 <button onClick={() => setIsScannerOpen(true)} className="flex items-center space-x-2 px-4 py-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-sm font-semibold transition shadow-xs">
                                     <i data-lucide="scan" className="w-4 h-4"></i>
                                     <span>Quét Barcode / QR</span>
@@ -788,6 +801,11 @@
                     {isScannerOpen && (
                         <BarcodeScannerModal onClose={() => setIsScannerOpen(false)} onScanSuccess={handleScanResult} />
                     )}
+
+                    {/* USER MANUAL MODAL */}
+                    {isHelpModalOpen && (
+                        <UserManualModal onClose={() => setIsHelpModalOpen(false)} appName={appName} />
+                    )}
                 </div>
             );
         }
@@ -931,7 +949,6 @@
                         </button>
                     </div>
 
-                    {/* Requirement 2: Wrapper with overflow-x-auto w-full and sticky right-0 Actions column */}
                     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                         <div className="overflow-x-auto w-full">
                             <table className="w-full text-left border-collapse min-w-[900px]">
@@ -978,7 +995,7 @@
                     {isModalOpen && (
                         <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
                             <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
-                                <h3 className="font-bold text-lg text-slate-855">{isEditing ? 'Sửa thông tin SKU' : 'Thêm SKU mới'}</h3>
+                                <h3 className="font-bold text-lg text-slate-800">{isEditing ? 'Sửa thông tin SKU' : 'Thêm SKU mới'}</h3>
                                 <form onSubmit={handleSubmit} className="space-y-3">
                                     <div>
                                         <label className="block text-xs font-bold text-slate-700 mb-1">Mã SKU *</label>
@@ -1036,198 +1053,472 @@
 
         // --- WAREHOUSE LOCATION MAP VIEW ---
         function WarehouseView({ warehouses, setWarehouses, products, onSelectBin, hasPermission, setLedgers, ledgers, currentUser }) {
-            return (
-                <div className="space-y-6">
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-                        <h3 className="font-bold text-lg text-slate-800">📍 Sơ đồ Kho & Vị trí Lưu trữ</h3>
-                        <p className="text-xs text-slate-500">Quản lý cấu trúc Kho hàng {' > '} Khu vực {' > '} Kệ {' > '} Ô vị trí (Bin).</p>
+            const [searchTerm, setSearchTerm] = useState('');
+            const [statusFilter, setStatusFilter] = useState('ALL');
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {warehouses.map(wh => (
-                                <div key={wh.id} className="border rounded-2xl p-5 bg-slate-50 space-y-3">
-                                    <div className="font-extrabold text-indigo-600 text-base">{wh.name}</div>
-                                    <div className="space-y-2">
+            const [modalState, setModalState] = useState({
+                isOpen: false,
+                actionType: '',
+                whId: null,
+                zoneId: null,
+                rackId: null,
+                binId: null,
+                title: '',
+                code: '',
+                name: '',
+                maxCapacity: 50
+            });
+
+            const openAddWarehouse = () => {
+                setModalState({
+                    isOpen: true,
+                    actionType: 'add_wh',
+                    title: 'Thêm Kho Mới',
+                    code: 'KHO_' + Math.random().toString(36).substr(2, 4).toUpperCase(),
+                    name: '',
+                    maxCapacity: 50
+                });
+            };
+
+            const openAddZone = (whId) => {
+                setModalState({
+                    isOpen: true,
+                    actionType: 'add_zone',
+                    whId,
+                    title: 'Thêm Khu Vực (Zone) Mới',
+                    code: 'ZONE_' + Math.random().toString(36).substr(2, 4).toUpperCase(),
+                    name: '',
+                    maxCapacity: 50
+                });
+            };
+
+            const openAddRack = (whId, zoneId) => {
+                setModalState({
+                    isOpen: true,
+                    actionType: 'add_rack',
+                    whId,
+                    zoneId,
+                    title: 'Thêm Kệ (Rack) Mới',
+                    code: 'RACK_' + Math.random().toString(36).substr(2, 4).toUpperCase(),
+                    name: '',
+                    maxCapacity: 50
+                });
+            };
+
+            const openAddBin = (whId, zoneId, rackId) => {
+                setModalState({
+                    isOpen: true,
+                    actionType: 'add_bin',
+                    whId,
+                    zoneId,
+                    rackId,
+                    title: 'Thêm Ô Vị Trí (Bin) Mới',
+                    code: 'A1-02-0' + Math.floor(Math.random() * 9 + 1),
+                    name: '',
+                    maxCapacity: 50
+                });
+            };
+
+            const openEditName = (type, whId, zoneId, rackId, binId, currentName, currentCode) => {
+                setModalState({
+                    isOpen: true,
+                    actionType: 'edit_' + type,
+                    whId, zoneId, rackId, binId,
+                    title: `Sửa Tên ${type.toUpperCase()}`,
+                    code: currentCode || '',
+                    name: currentName || ''
+                });
+            };
+
+            const handleWarehouseSubmit = (e) => {
+                e.preventDefault();
+                const { actionType, whId, zoneId, rackId, binId, code, name, maxCapacity } = modalState;
+                let updated = JSON.parse(JSON.stringify(warehouses));
+
+                if (actionType === 'add_wh') {
+                    updated.push({
+                        id: 'wh-' + Date.now(),
+                        code: code.trim().toUpperCase(),
+                        name: name.trim(),
+                        zones: []
+                    });
+                } else if (actionType === 'edit_wh') {
+                    updated = updated.map(w => w.id === whId ? { ...w, name: name.trim() } : w);
+                } else if (actionType === 'add_zone') {
+                    updated = updated.map(w => {
+                        if (w.id === whId) {
+                            w.zones = w.zones || [];
+                            w.zones.push({
+                                id: 'z-' + Date.now(),
+                                code: code.trim().toUpperCase(),
+                                name: name.trim(),
+                                racks: []
+                            });
+                        }
+                        return w;
+                    });
+                } else if (actionType === 'edit_zone') {
+                    updated = updated.map(w => {
+                        if (w.id === whId) {
+                            w.zones = (w.zones || []).map(z => z.id === zoneId ? { ...z, name: name.trim() } : z);
+                        }
+                        return w;
+                    });
+                } else if (actionType === 'add_rack') {
+                    updated = updated.map(w => {
+                        if (w.id === whId) {
+                            w.zones = (w.zones || []).map(z => {
+                                if (z.id === zoneId) {
+                                    z.racks = z.racks || [];
+                                    z.racks.push({
+                                        id: 'r-' + Date.now(),
+                                        code: code.trim().toUpperCase(),
+                                        name: name.trim(),
+                                        bins: []
+                                    });
+                                }
+                                return z;
+                            });
+                        }
+                        return w;
+                    });
+                } else if (actionType === 'edit_rack') {
+                    updated = updated.map(w => {
+                        if (w.id === whId) {
+                            w.zones = (w.zones || []).map(z => {
+                                if (z.id === zoneId) {
+                                    z.racks = (z.racks || []).map(r => r.id === rackId ? { ...r, name: name.trim() } : r);
+                                }
+                                return z;
+                            });
+                        }
+                        return w;
+                    });
+                } else if (actionType === 'add_bin') {
+                    updated = updated.map(w => {
+                        if (w.id === whId) {
+                            w.zones = (w.zones || []).map(z => {
+                                if (z.id === zoneId) {
+                                    z.racks = (z.racks || []).map(r => {
+                                        if (r.id === rackId) {
+                                            r.bins = r.bins || [];
+                                            r.bins.push({
+                                                id: 'b-' + Date.now(),
+                                                code: code.trim().toUpperCase(),
+                                                barcode: 'BIN:' + code.trim().toUpperCase(),
+                                                maxCapacity: Number(maxCapacity) || 50,
+                                                isLocked: false,
+                                                items: []
+                                            });
+                                        }
+                                        return r;
+                                    });
+                                }
+                                return z;
+                            });
+                        }
+                        return w;
+                    });
+                }
+
+                setWarehouses(updated);
+                setModalState({ isOpen: false, actionType: '', title: '', code: '', name: '', maxCapacity: 50 });
+                alert('Thực hiện thao tác thành công!');
+            };
+
+            const handleDeleteNode = (type, whId, zoneId, rackId, binId) => {
+                if (!confirm(`Bạn có chắc chắn muốn xóa ${type} này không?`)) return;
+                let updated = JSON.parse(JSON.stringify(warehouses));
+
+                if (type === 'wh') {
+                    updated = updated.filter(w => w.id !== whId);
+                } else if (type === 'zone') {
+                    updated = updated.map(w => {
+                        if (w.id === whId) {
+                            w.zones = (w.zones || []).filter(z => z.id !== zoneId);
+                        }
+                        return w;
+                    });
+                } else if (type === 'rack') {
+                    updated = updated.map(w => {
+                        if (w.id === whId) {
+                            w.zones = (w.zones || []).map(z => {
+                                if (z.id === zoneId) {
+                                    z.racks = (z.racks || []).filter(r => r.id !== rackId);
+                                }
+                                return z;
+                            });
+                        }
+                        return w;
+                    });
+                } else if (type === 'bin') {
+                    updated = updated.map(w => {
+                        if (w.id === whId) {
+                            w.zones = (w.zones || []).map(z => {
+                                if (z.id === zoneId) {
+                                    z.racks = (z.racks || []).map(r => {
+                                        if (r.id === rackId) {
+                                            r.bins = (r.bins || []).filter(b => b.id !== binId);
+                                        }
+                                        return r;
+                                    });
+                                }
+                                return z;
+                            });
+                        }
+                        return w;
+                    });
+                }
+
+                setWarehouses(updated);
+                alert('Đã xóa thành công!');
+            };
+
+            return (
+                <div className="w-full space-y-6">
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 w-full">
+                        <div>
+                            <h3 className="text-lg font-extrabold text-slate-800">📍 Sơ đồ Kho & Vị trí Lưu trữ</h3>
+                            <p className="text-xs text-slate-500">Quản lý không gian kho, khu vực, kệ và ô vị trí (Bin) trực quan.</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                            <div className="relative flex-1 md:w-64">
+                                <input
+                                    type="text"
+                                    placeholder="Tìm kiếm mã ô vị trí / tên hàng..."
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    className="w-full px-3 py-2 pl-9 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                                <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                            </div>
+                            <select
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value)}
+                                className="px-3 py-2 border rounded-xl text-xs font-bold bg-white focus:outline-none"
+                            >
+                                <option value="ALL">Tất cả trạng thái</option>
+                                <option value="EMPTY">Trống (Gray)</option>
+                                <option value="OCCUPIED">Đang chứa hàng (Blue)</option>
+                            </select>
+                            <button
+                                onClick={openAddWarehouse}
+                                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow transition flex items-center space-x-1.5 whitespace-nowrap"
+                            >
+                                <i data-lucide="plus" className="w-4 h-4"></i>
+                                <span>Thêm Kho mới</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="w-full space-y-6">
+                        {warehouses.map(wh => {
+                            return (
+                                <div key={wh.id} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6 w-full">
+                                    <div className="flex flex-wrap items-center justify-between border-b pb-4 gap-2">
+                                        <div className="flex items-center space-x-3">
+                                            <div className="bg-indigo-50 text-indigo-700 p-2.5 rounded-xl">
+                                                <i data-lucide="warehouse" className="w-6 h-6"></i>
+                                            </div>
+                                            <div>
+                                                <h4 className="font-extrabold text-lg text-slate-900">{wh.name} <span className="text-xs font-mono text-indigo-600 font-semibold bg-indigo-50 px-2 py-0.5 rounded ml-2">{wh.code}</span></h4>
+                                                <p className="text-xs text-slate-500">{(wh.zones || []).length} Khu vực bên trong kho</p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center space-x-2">
+                                            <button onClick={() => openAddZone(wh.id)} className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-bold transition flex items-center space-x-1">
+                                                <i data-lucide="plus" className="w-3.5 h-3.5"></i>
+                                                <span>Thêm Khu Vực</span>
+                                            </button>
+                                            <button onClick={() => openEditName('wh', wh.id, null, null, null, wh.name, wh.code)} className="p-1.5 text-slate-500 hover:text-indigo-600 rounded-lg transition" title="Sửa tên kho">
+                                                <i data-lucide="edit-3" className="w-4 h-4"></i>
+                                            </button>
+                                            <button onClick={() => handleDeleteNode('wh', wh.id)} className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg transition" title="Xóa kho">
+                                                <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-4 w-full">
                                         {(wh.zones || []).map(z => (
-                                            <div key={z.id} className="bg-white p-3 rounded-xl border space-y-2">
-                                                <div className="font-bold text-xs text-slate-800">📂 {z.name}</div>
-                                                <div className="grid grid-cols-2 gap-2">
-                                                    {(z.racks || []).map(r => (
-                                                        <div key={r.id} className="p-2 border rounded-lg bg-indigo-50/40 space-y-1">
-                                                            <div className="font-bold text-[11px] text-indigo-900">{r.name}</div>
-                                                            <div className="flex flex-wrap gap-1">
-                                                                {(r.bins || []).map(bin => {
-                                                                    const isOccupied = (bin.items || []).length > 0;
-                                                                    return (
-                                                                        <button
-                                                                            key={bin.id}
-                                                                            onClick={() => onSelectBin(bin, { warehouseName: wh.name, zoneName: z.name, rackName: r.name, whId: wh.id, zoneId: z.id, rackId: r.id })}
-                                                                            className={`px-2 py-1 rounded text-[10px] font-bold border transition ${
-                                                                                bin.isLocked ? 'bg-rose-100 text-rose-700 border-rose-300' :
-                                                                                isOccupied ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-500'
-                                                                            }`}
-                                                                            title={`Mã ô: ${bin.code} | Sức chứa: ${bin.maxCapacity}`}
-                                                                        >
-                                                                            {bin.code} {isOccupied ? `(${bin.items.length})` : ''}
+                                            <div key={z.id} className="border border-slate-200 rounded-xl p-5 bg-slate-50/70 space-y-4 w-full">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                                                    <div className="flex items-center space-x-2">
+                                                        <span className="font-bold text-sm text-slate-800">📂 {z.name}</span>
+                                                        <span className="text-[10px] font-mono bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-bold">{z.code}</span>
+                                                    </div>
+                                                    <div className="flex items-center space-x-2">
+                                                        <button onClick={() => openAddRack(wh.id, z.id)} className="px-2.5 py-1 bg-white hover:bg-indigo-50 text-indigo-700 border border-slate-200 rounded-md text-xs font-bold transition flex items-center space-x-1">
+                                                            <i data-lucide="plus" className="w-3 h-3"></i>
+                                                            <span>Thêm Kệ</span>
+                                                        </button>
+                                                        <button onClick={() => openEditName('zone', wh.id, z.id, null, null, z.name, z.code)} className="p-1 text-slate-500 hover:text-indigo-600 rounded" title="Sửa khu vực">
+                                                            <i data-lucide="edit-3" className="w-3.5 h-3.5"></i>
+                                                        </button>
+                                                        <button onClick={() => handleDeleteNode('zone', wh.id, z.id)} className="p-1 text-slate-500 hover:text-rose-600 rounded" title="Xóa khu vực">
+                                                            <i data-lucide="trash-2" className="w-3.5 h-3.5"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div className="space-y-4 w-full">
+                                                    {(z.racks || []).map(r => {
+                                                        const filteredBins = (r.bins || []).filter(bin => {
+                                                            const matchesSearch = searchTerm.trim() === '' ||
+                                                                bin.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                                                                (bin.items || []).some(item => item.sku.toLowerCase().includes(searchTerm.toLowerCase()) || item.name.toLowerCase().includes(searchTerm.toLowerCase()));
+
+                                                            const isOccupied = (bin.items || []).length > 0;
+                                                            const matchesStatus =
+                                                                statusFilter === 'ALL' ? true :
+                                                                statusFilter === 'EMPTY' ? !isOccupied :
+                                                                statusFilter === 'OCCUPIED' ? isOccupied : true;
+
+                                                            return matchesSearch && matchesStatus;
+                                                        });
+
+                                                        return (
+                                                            <div key={r.id} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 w-full">
+                                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                    <div className="flex items-center space-x-2">
+                                                                        <span className="font-extrabold text-xs text-indigo-900 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100">🏷️ {r.name}</span>
+                                                                        <span className="text-[10px] font-mono text-slate-500">{r.code}</span>
+                                                                    </div>
+                                                                    <div className="flex items-center space-x-2">
+                                                                        <button onClick={() => openAddBin(wh.id, z.id, r.id)} className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-[11px] font-bold transition flex items-center space-x-1">
+                                                                            <i data-lucide="plus" className="w-3 h-3"></i>
+                                                                            <span>Thêm Ô Vị Trí</span>
                                                                         </button>
-                                                                    );
-                                                                })}
+                                                                        <button onClick={() => openEditName('rack', wh.id, z.id, r.id, null, r.name, r.code)} className="p-1 text-slate-500 hover:text-indigo-600 rounded" title="Sửa kệ">
+                                                                            <i data-lucide="edit-3" className="w-3.5 h-3.5"></i>
+                                                                        </button>
+                                                                        <button onClick={() => handleDeleteNode('rack', wh.id, z.id, r.id)} className="p-1 text-slate-500 hover:text-rose-600 rounded" title="Xóa kệ">
+                                                                            <i data-lucide="trash-2" className="w-3.5 h-3.5"></i>
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 w-full">
+                                                                    {filteredBins.map(bin => {
+                                                                        const totalQty = (bin.items || []).reduce((acc, item) => acc + (item.qty || 0), 0);
+                                                                        const isOccupied = totalQty > 0;
+                                                                        const isNearFull = totalQty >= (bin.maxCapacity || 50) * 0.8;
+                                                                        const isFull = totalQty >= (bin.maxCapacity || 50);
+
+                                                                        let cardBg = 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-400';
+                                                                        let badgeColor = 'bg-slate-200 text-slate-600';
+
+                                                                        if (bin.isLocked) {
+                                                                            cardBg = 'bg-rose-50 border-rose-200 text-rose-800';
+                                                                            badgeColor = 'bg-rose-200 text-rose-800';
+                                                                        } else if (isFull) {
+                                                                            cardBg = 'bg-rose-100 border-rose-400 text-rose-900 shadow-xs';
+                                                                            badgeColor = 'bg-rose-500 text-white';
+                                                                        } else if (isNearFull) {
+                                                                            cardBg = 'bg-amber-50 border-amber-300 text-amber-900';
+                                                                            badgeColor = 'bg-amber-500 text-white';
+                                                                        } else if (isOccupied) {
+                                                                            cardBg = 'bg-blue-50 border-blue-300 text-blue-900';
+                                                                            badgeColor = 'bg-blue-600 text-white';
+                                                                        }
+
+                                                                        return (
+                                                                            <div
+                                                                                key={bin.id}
+                                                                                onClick={() => onSelectBin(bin, { warehouseName: wh.name, zoneName: z.name, rackName: r.name, whId: wh.id, zoneId: z.id, rackId: r.id })}
+                                                                                className={`border rounded-xl p-3 flex flex-col justify-between cursor-pointer transition transform hover:-translate-y-0.5 shadow-xs ${cardBg}`}
+                                                                            >
+                                                                                <div className="flex justify-between items-start mb-1">
+                                                                                    <span className="font-extrabold text-xs font-mono tracking-tight">{bin.code}</span>
+                                                                                    <button
+                                                                                        onClick={(e) => {
+                                                                                            e.stopPropagation();
+                                                                                            handleDeleteNode('bin', wh.id, z.id, r.id, bin.id);
+                                                                                        }}
+                                                                                        className="text-slate-400 hover:text-rose-600 p-0.5"
+                                                                                        title="Xóa ô vị trí"
+                                                                                    >
+                                                                                        <i data-lucide="x" className="w-3 h-3"></i>
+                                                                                    </button>
+                                                                                </div>
+                                                                                <div className="space-y-1 mt-2">
+                                                                                    <div className="flex justify-between items-center text-[10px]">
+                                                                                        <span className="opacity-80">Sức chứa:</span>
+                                                                                        <span className="font-bold">{totalQty} / {bin.maxCapacity || 50}</span>
+                                                                                    </div>
+                                                                                    <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                                                                                        <div
+                                                                                            className={`h-full rounded-full ${isFull ? 'bg-rose-600' : isNearFull ? 'bg-amber-500' : isOccupied ? 'bg-blue-600' : 'bg-slate-400'}`}
+                                                                                            style={{ width: `${Math.min(100, (totalQty / (bin.maxCapacity || 50)) * 100)}%` }}
+                                                                                        ></div>
+                                                                                    </div>
+                                                                                </div>
+                                                                                <div className="mt-2 pt-1 border-t border-slate-200/50 flex justify-between items-center">
+                                                                                    <span className={`px-1.5 py-0.5 text-[9px] font-black rounded ${badgeColor}`}>
+                                                                                        {bin.isLocked ? 'KHÓA' : isFull ? 'ĐẦY' : isOccupied ? `${bin.items.length} SP` : 'TRỐNG'}
+                                                                                    </span>
+                                                                                    <span className="text-[10px] text-indigo-600 font-bold hover:underline">Chi tiết →</span>
+                                                                                </div>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </div>
                                             </div>
                                         ))}
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            );
-        }
-
-        // --- BIN DETAIL MODAL ---
-        function BinDetailModal({ bin, warehouses, setWarehouses, products, onClose, appName, setLedgers, ledgers, currentUser }) {
-            return (
-                <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
-                    <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
-                        <div className="flex justify-between items-center border-b pb-3">
-                            <div>
-                                <h3 className="font-bold text-lg text-slate-800">📍 Chi Tiết Ô Vị Trí: {bin.code}</h3>
-                                <p className="text-xs text-slate-500">{bin.warehouseName} {' > '} {bin.zoneName} {' > '} {bin.rackName}</p>
-                            </div>
-                            <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-6 h-6"></i></button>
-                        </div>
-                        <div className="space-y-3">
-                            <div className="text-xs font-semibold text-slate-700">Hàng hóa đang lưu trữ trong ô:</div>
-                            <div className="space-y-2 max-h-48 overflow-y-auto">
-                                {(bin.items || []).map((item, idx) => (
-                                    <div key={idx} className="p-3 bg-slate-50 rounded-xl border flex justify-between items-center text-xs">
-                                        <div>
-                                            <div className="font-bold text-indigo-600">{item.sku}</div>
-                                            <div className="font-semibold text-slate-800">{item.name}</div>
-                                        </div>
-                                        <div className="font-black text-slate-900">{item.qty} {item.baseUom || 'Cái'}</div>
-                                    </div>
-                                ))}
-                                {(!bin.items || bin.items.length === 0) && (
-                                    <div className="text-center py-6 text-slate-400 text-xs">Ô vị trí này hiện đang trống.</div>
-                                )}
-                            </div>
-                        </div>
-                        <div className="flex justify-end pt-2 border-t">
-                            <button onClick={onClose} className="px-5 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold">Đóng</button>
-                        </div>
-                    </div>
-                </div>
-            );
-        }
-
-        // --- ADVANCED STOCKTAKE VIEW ---
-        function AdvancedStocktakeView({ stocktakes, setStocktakes, products, setProducts, warehouses, currentUser, hasPermission, appName, supabaseClient, connectionStatus, ledgers, setLedgers, systemRules }) {
-            const [selectedStocktake, setSelectedStocktake] = useState(null);
-            const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-
-            return (
-                <div className="space-y-6">
-                    <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex justify-between items-center">
-                        <div className="font-bold text-sm text-slate-700">Danh sách Phiếu Kiểm Kê Kho</div>
-                        {hasPermission('create') && (
-                            <button onClick={() => setIsCreateModalOpen(true)} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow hover:bg-indigo-700 transition">
-                                + Tạo Phiếu Kiểm Kê
-                            </button>
-                        )}
+                            );
+                        })}
                     </div>
 
-                    {!selectedStocktake ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {stocktakes.map(st => (
-                                <div key={st.id} onClick={() => setSelectedStocktake(st)} className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hover:border-indigo-500 cursor-pointer transition space-y-2">
-                                    <div className="flex justify-between items-center">
-                                        <span className="font-bold text-indigo-600">{st.code}</span>
-                                        <span className={`px-2.5 py-0.5 text-[10px] font-bold rounded-full ${st.status === 'APPROVED_POSTED' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                                            {st.status === 'APPROVED_POSTED' ? 'ĐÃ CÂN BẰNG' : 'CHỜ DUYỆT'}
-                                        </span>
-                                    </div>
-                                    <div className="text-xs text-slate-500">Kho: <b>{st.warehouseName}</b> | Ngày: {st.createdAt}</div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
-                            <div className="flex justify-between items-center border-b pb-4">
-                                <div>
-                                    <button onClick={() => setSelectedStocktake(null)} className="text-xs text-indigo-600 font-bold mb-1 hover:underline">← Quay lại danh sách</button>
-                                    <h3 className="text-xl font-black text-slate-800">Phiếu: {selectedStocktake.code}</h3>
-                                </div>
-                                {selectedStocktake.status === 'PENDING_APPROVAL' && (currentUser.role === 'MANAGER' || currentUser.role === 'ADMIN') && (
-                                    <button onClick={() => {
-                                        const updatedSt = { ...selectedStocktake, status: 'APPROVED_POSTED' };
-                                        setStocktakes(stocktakes.map(s => s.id === updatedSt.id ? updatedSt : s));
-                                        setSelectedStocktake(updatedSt);
-                                        alert('Đã duyệt cân bằng kho thành công!');
-                                    }} className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow">
-                                        Duyệt Cân Bằng Kho (Auto-Post)
-                                    </button>
-                                )}
-                            </div>
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr className="bg-slate-50 border-b text-xs font-bold text-slate-600 uppercase">
-                                            <th className="p-3">Mã SKU</th>
-                                            <th className="p-3">Tên sản phẩm</th>
-                                            <th className="p-3 text-center">Tồn sổ sách</th>
-                                            <th className="p-3 text-center">Thực tế</th>
-                                            <th className="p-3 text-center">Chênh lệch</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y text-sm">
-                                        {selectedStocktake.items.map((it, i) => (
-                                            <tr key={i}>
-                                                <td className="p-3 font-bold text-indigo-600">{it.sku}</td>
-                                                <td className="p-3 font-semibold text-slate-800">{it.productName}</td>
-                                                <td className="p-3 text-center font-bold">{it.systemQty}</td>
-                                                <td className="p-3 text-center font-bold">{it.physicalQty}</td>
-                                                <td className="p-3 text-center font-black text-rose-600">{it.variance}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    )}
-
-                    {isCreateModalOpen && (
+                    {modalState.isOpen && (
                         <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
                             <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
-                                <h3 className="font-bold text-lg text-slate-800">+ Tạo Phiếu Kiểm Kê</h3>
-                                <form onSubmit={(e) => {
-                                    e.preventDefault();
-                                    const newDoc = {
-                                        id: 'st-' + Date.now(),
-                                        code: systemRules.prefixKk + '-' + Date.now().toString().slice(-6),
-                                        warehouseId: 'wh-1',
-                                        warehouseName: 'Kho Tổng TP. Hồ Chí Minh',
-                                        status: 'PENDING_APPROVAL',
-                                        createdAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
-                                        createdBy: currentUser.name,
-                                        items: products.map(p => ({ sku: p.sku, productName: p.name, baseUom: p.baseUom, systemQty: p.onHand || 10, physicalQty: p.onHand || 10, variance: 0, reason: '' }))
-                                    };
-                                    setStocktakes([newDoc, ...stocktakes]);
-                                    setSelectedStocktake(newDoc);
-                                    setIsCreateModalOpen(false);
-                                    alert('Đã tạo phiếu kiểm kê mới thành công!');
-                                }} className="space-y-4">
+                                <h3 className="font-bold text-lg text-slate-800">{modalState.title}</h3>
+                                <form onSubmit={handleWarehouseSubmit} className="space-y-3">
+                                    {!modalState.actionType.startsWith('edit_') && (
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Mã định danh (Code) *</label>
+                                            <input
+                                                type="text"
+                                                required
+                                                value={modalState.code}
+                                                onChange={(e) => setModalState({ ...modalState, code: e.target.value.toUpperCase() })}
+                                                className="w-full px-3 py-2 border rounded-xl text-sm font-mono font-bold uppercase"
+                                            />
+                                        </div>
+                                    )}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">Chọn Kho</label>
-                                        <select className="w-full px-3 py-2 border rounded-xl text-sm bg-white">
-                                            {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-                                        </select>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">Tên hiển thị *</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={modalState.name}
+                                            onChange={(e) => setModalState({ ...modalState, name: e.target.value })}
+                                            className="w-full px-3 py-2 border rounded-xl text-sm font-semibold"
+                                            placeholder="Nhập tên..."
+                                            autoFocus
+                                        />
                                     </div>
-                                    <div className="flex justify-end space-x-3 pt-2">
-                                        <button type="button" onClick={() => setIsCreateModalOpen(false)} className="px-4 py-2 border rounded-xl text-xs font-semibold">Hủy</button>
-                                        <button type="submit" className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow">Tạo Phiếu</button>
+                                    {modalState.actionType === 'add_bin' && (
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Sức chứa tối đa (Max Capacity)</label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value={modalState.maxCapacity}
+                                                onChange={(e) => setModalState({ ...modalState, maxCapacity: Number(e.target.value) || 50 })}
+                                                className="w-full px-3 py-2 border rounded-xl text-sm font-bold"
+                                            />
+                                        </div>
+                                    )}
+                                    <div className="flex justify-end space-x-3 pt-3 border-t">
+                                        <button type="button" onClick={() => setModalState({ isOpen: false, actionType: '', title: '', code: '', name: '', maxCapacity: 50 })} className="px-4 py-2 border rounded-xl text-xs font-semibold">Hủy</button>
+                                        <button type="submit" className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow">Lưu Lại</button>
                                     </div>
                                 </form>
                             </div>
@@ -1237,59 +1528,1522 @@
             );
         }
 
-        // --- REPORT VIEW ---
-        function ReportView({ products, warehouses, ledgers, appName, selectedSkuForLedger, setSelectedSkuForLedger }) {
+        // --- BIN DETAIL MODAL ---
+        function BinDetailModal({ bin, warehouses, setWarehouses, products, onClose, appName, setLedgers, ledgers, currentUser }) {
+            const [maxCap, setMaxCap] = useState(bin.maxCapacity || 50);
+            const [isTransferOpen, setIsTransferOpen] = useState(false);
+            const [transferSku, setTransferSku] = useState(bin.items[0]?.sku || '');
+            const [transferQty, setTransferQty] = useState(1);
+            const [targetBinCode, setTargetBinCode] = useState('');
+            const [isPrintingQR, setIsPrintingQR] = useState(false);
+
+            const handleUpdateCapacity = () => {
+                let updated = JSON.parse(JSON.stringify(warehouses));
+                updated = updated.map(w => {
+                    if (w.id === bin.whId) {
+                        w.zones = (w.zones || []).map(z => {
+                            if (z.id === bin.zoneId) {
+                                z.racks = (z.racks || []).map(r => {
+                                    if (r.id === bin.rackId) {
+                                        r.bins = (r.bins || []).map(b => b.id === bin.id ? { ...b, maxCapacity: Number(maxCap) || 50 } : b);
+                                    }
+                                    return r;
+                                });
+                            }
+                            return z;
+                        });
+                    }
+                    return w;
+                });
+                setWarehouses(updated);
+                alert('Đã cập nhật sức chứa ô vị trí thành công!');
+            };
+
+            const handleTransferItems = (e) => {
+                e.preventDefault();
+                if (!targetBinCode.trim()) {
+                    alert('Vui lòng nhập mã ô vị trí đích cần chuyển đến!');
+                    return;
+                }
+
+                const sourceItem = (bin.items || []).find(i => i.sku === transferSku);
+                if (!sourceItem || sourceItem.qty < transferQty) {
+                    alert('Số lượng hàng chuyển vượt quá tồn thực tế trong ô!');
+                    return;
+                }
+
+                let updatedWh = JSON.parse(JSON.stringify(warehouses));
+                let foundTarget = false;
+
+                updatedWh = updatedWh.map(w => {
+                    w.zones = (w.zones || []).map(z => {
+                        z.racks = (z.racks || []).map(r => {
+                            r.bins = (r.bins || []).map(b => {
+                                if (b.id === bin.id) {
+                                    b.items = b.items.map(it => it.sku === transferSku ? { ...it, qty: it.qty - Number(transferQty) } : it).filter(it => it.qty > 0);
+                                }
+                                if (b.code === targetBinCode.trim().toUpperCase()) {
+                                    foundTarget = true;
+                                    b.items = b.items || [];
+                                    const existing = b.items.find(it => it.sku === transferSku);
+                                    if (existing) {
+                                        existing.qty += Number(transferQty);
+                                    } else {
+                                        b.items.push({
+                                            sku: sourceItem.sku,
+                                            name: sourceItem.name,
+                                            category: sourceItem.category,
+                                            baseUom: sourceItem.baseUom,
+                                            qty: Number(transferQty)
+                                        });
+                                    }
+                                }
+                                return b;
+                            });
+                            return r;
+                        });
+                        return z;
+                    });
+                    return w;
+                });
+
+                if (!foundTarget) {
+                    alert(`Không tìm thấy ô vị trí đích có mã: ${targetBinCode}`);
+                    return;
+                }
+
+                setWarehouses(updatedWh);
+                setIsTransferOpen(false);
+                alert(`Đã chuyển ${transferQty} ${sourceItem.baseUom} (${sourceItem.sku}) từ ô ${bin.code} sang ô ${targetBinCode} thành công!`);
+                onClose();
+            };
+
             return (
-                <div className="space-y-6">
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-                        <h3 className="font-bold text-lg text-slate-800">📊 Báo Cáo Nhập - Xuất - Tồn & Thẻ Kho</h3>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="bg-slate-50 border-b text-xs font-bold text-slate-600 uppercase">
-                                        <th className="p-3.5">Mã SKU</th>
-                                        <th className="p-3.5">Tên sản phẩm</th>
-                                        <th className="p-3.5 text-center">Tồn hiện tại</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y text-sm">
-                                    {products.map((p, idx) => (
-                                        <tr key={idx} className="hover:bg-slate-50">
-                                            <td className="p-3.5 font-bold text-indigo-600">{p.sku}</td>
-                                            <td className="p-3.5 font-semibold text-slate-800">{p.name}</td>
-                                            <td className="p-3.5 text-center font-black text-blue-900">{p.onHand || 0} {p.baseUom}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-5">
+                        <div className="flex justify-between items-center border-b pb-3">
+                            <div>
+                                <h3 className="font-bold text-lg text-slate-800">📍 Chi Tiết Ô Vị Trí: <span className="text-indigo-600 font-mono">{bin.code}</span></h3>
+                                <p className="text-xs text-slate-500">{bin.warehouseName} {' > '} {bin.zoneName} {' > '} {bin.rackName}</p>
+                            </div>
+                            <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-6 h-6"></i></button>
+                        </div>
+
+                        <div className="bg-slate-50 p-3 rounded-xl border flex items-center justify-between">
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700">Sức chứa tối đa (Max Capacity)</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    value={maxCap}
+                                    onChange={(e) => setMaxCap(e.target.value)}
+                                    className="w-28 px-2.5 py-1 border rounded-lg text-xs font-bold bg-white mt-1"
+                                />
+                            </div>
+                            <button onClick={handleUpdateCapacity} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold transition mt-4">
+                                Cập Nhật Sức Chứa
+                            </button>
+                        </div>
+
+                        <div className="space-y-3">
+                            <div className="flex justify-between items-center">
+                                <span className="text-xs font-bold text-slate-700 uppercase">Danh sách hàng hóa bên trong ô:</span>
+                                {(bin.items || []).length > 0 && (
+                                    <button onClick={() => setIsTransferOpen(true)} className="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-bold transition">
+                                        ⇄ Chuyển hàng sang ô khác
+                                    </button>
+                                )}
+                            </div>
+                            <div className="space-y-2 max-h-48 overflow-y-auto">
+                                {(bin.items || []).map((item, idx) => (
+                                    <div key={idx} className="p-3 bg-white rounded-xl border flex justify-between items-center text-xs shadow-2xs">
+                                        <div>
+                                            <div className="font-bold text-indigo-600 font-mono">{item.sku}</div>
+                                            <div className="font-semibold text-slate-800">{item.name}</div>
+                                        </div>
+                                        <div className="font-black text-slate-900 text-sm">{item.qty} {item.baseUom || 'Cái'}</div>
+                                    </div>
+                                ))}
+                                {(!bin.items || bin.items.length === 0) && (
+                                    <div className="text-center py-6 text-slate-400 text-xs">Ô vị trí này hiện đang trống.</div>
+                                )}
+                            </div>
+                        </div>
+
+                        {isTransferOpen && (
+                            <div className="p-4 bg-indigo-50/60 rounded-xl border border-indigo-200 space-y-3 animate-in fade-in">
+                                <div className="font-bold text-xs text-indigo-900">⇄ Biểu mẫu chuyển hàng sang ô vị trí khác</div>
+                                <form onSubmit={handleTransferItems} className="space-y-3">
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-700 mb-1">Chọn SKU</label>
+                                            <select value={transferSku} onChange={(e) => setTransferSku(e.target.value)} className="w-full px-2 py-1.5 border rounded-lg text-xs bg-white">
+                                                {(bin.items || []).map(it => <option key={it.sku} value={it.sku}>{it.sku} (Tồn: {it.qty})</option>)}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-700 mb-1">Số lượng chuyển</label>
+                                            <input type="number" min="1" value={transferQty} onChange={(e) => setTransferQty(e.target.value)} className="w-full px-2 py-1.5 border rounded-lg text-xs font-bold" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-700 mb-1">Mã Ô vị trí đích (VD: A1-01-02)</label>
+                                        <input type="text" required placeholder="Nhập mã ô đích..." value={targetBinCode} onChange={(e) => setTargetBinCode(e.target.value.toUpperCase())} className="w-full px-2 py-1.5 border rounded-lg text-xs font-mono font-bold uppercase" />
+                                    </div>
+                                    <div className="flex justify-end space-x-2 pt-1">
+                                        <button type="button" onClick={() => setIsTransferOpen(false)} className="px-3 py-1 border rounded-lg text-xs bg-white">Hủy</button>
+                                        <button type="submit" className="px-4 py-1 bg-indigo-600 text-white rounded-lg text-xs font-bold shadow">Xác Nhận Chuyển</button>
+                                    </div>
+                                </form>
+                            </div>
+                        )}
+
+                        <div className="pt-2 border-t flex justify-between items-center">
+                            <button
+                                onClick={() => {
+                                    setIsPrintingQR(true);
+                                    setTimeout(() => {
+                                        window.print();
+                                        setIsPrintingQR(false);
+                                    }, 300);
+                                }}
+                                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow flex items-center space-x-1.5 transition"
+                            >
+                                <i data-lucide="printer" className="w-4 h-4"></i>
+                                <span>In tem QR vị trí</span>
+                            </button>
+                            <button onClick={onClose} className="px-5 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold">Đóng</button>
+                        </div>
+
+                        <div id="printable-qr-label" className="hidden print:block p-6 text-center space-y-3 bg-white">
+                            <div className="font-extrabold text-sm text-indigo-700 uppercase">{appName} - MÃ VỊ TRÍ KHO</div>
+                            <div className="font-black text-2xl font-mono border-2 border-slate-900 p-2 rounded-xl inline-block">{bin.code}</div>
+                            <div className="text-xs font-semibold text-slate-600">{bin.warehouseName} / {bin.zoneName} / {bin.rackName}</div>
+                            <div className="flex justify-center"><QRCodeRender value={`BIN:${bin.code}`} size={120} /></div>
                         </div>
                     </div>
                 </div>
             );
         }
 
-        // --- LABEL PRINT VIEW ---
-        function LabelPrintView({ products, warehouses, appName }) {
-            const [selectedSku, setSelectedSku] = useState(products[0]?.sku || '');
+        // --- ADVANCED STOCKTAKE VIEW ---
+        function AdvancedStocktakeView({ stocktakes, setStocktakes, products, setProducts, warehouses, currentUser, hasPermission, appName, supabaseClient, connectionStatus, ledgers, setLedgers, systemRules }) {
+            const [selectedStocktake, setSelectedStocktake] = useState(null);
+            const [isCreating, setIsCreating] = useState(false);
+            const [newWhId, setNewWhId] = useState(warehouses[0]?.id || 'wh-1');
+            const [newNote, setNewNote] = useState('');
+
+            const [searchCode, setSearchCode] = useState('');
+            const [filterWh, setFilterWh] = useState('ALL');
+            const [filterStatus, setFilterStatus] = useState('ALL');
+            const [scanInput, setScanInput] = useState('');
+
+            const totalStocktakes = stocktakes.length;
+            const draftCount = stocktakes.filter(s => s.status === 'DRAFT' || !s.status).length;
+            const pendingCount = stocktakes.filter(s => s.status === 'PENDING_APPROVAL').length;
+            const totalVarianceCount = stocktakes.reduce((acc, st) => {
+                return acc + (st.items || []).filter(i => (i.variance || 0) !== 0).length;
+            }, 0);
+
+            const filteredStocktakes = stocktakes.filter(st => {
+                const matchesCode = searchCode.trim() === '' || st.code.toLowerCase().includes(searchCode.toLowerCase());
+                const matchesWh = filterWh === 'ALL' || st.warehouseId === filterWh;
+                const matchesStatus = filterStatus === 'ALL' || st.status === filterStatus || (!st.status && filterStatus === 'DRAFT');
+                return matchesCode && matchesWh && matchesStatus;
+            });
+
+            const handleCreateStocktake = (e) => {
+                e.preventDefault();
+                const targetWh = warehouses.find(w => w.id === newWhId) || warehouses[0];
+                const dateCode = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+                const randomSeq = Math.floor(Math.random() * 900 + 100);
+                const newCode = `${systemRules.prefixKk || 'KK'}-${dateCode}-${randomSeq}`;
+
+                const items = products.map(p => ({
+                    sku: p.sku,
+                    productName: p.name,
+                    baseUom: p.baseUom || 'Cái',
+                    systemQty: p.onHand || 10,
+                    physicalQty: p.onHand || 10,
+                    variance: 0,
+                    reason: ''
+                }));
+
+                const newDoc = {
+                    id: 'st-' + Date.now(),
+                    code: newCode,
+                    warehouseId: targetWh.id,
+                    warehouseName: targetWh.name,
+                    status: 'DRAFT',
+                    createdAt: new Date().toISOString().replace('T', ' ').slice(0, 16),
+                    createdBy: currentUser.name,
+                    note: newNote.trim() || 'Kiểm kê kho định kỳ',
+                    items: items
+                };
+
+                setStocktakes([newDoc, ...stocktakes]);
+                setIsCreating(false);
+                setSelectedStocktake(newDoc);
+                setNewNote('');
+                alert('Đã khởi tạo phiếu kiểm kê (Nháp) thành công!');
+            };
+
+            const handleUpdateItemPhysical = (index, val) => {
+                if (!selectedStocktake) return;
+                const pQty = val === '' ? '' : Number(val);
+                const updatedItems = [...selectedStocktake.items];
+                const item = updatedItems[index];
+                item.physicalQty = pQty;
+                item.variance = pQty === '' ? 0 : pQty - item.systemQty;
+
+                const updatedSt = { ...selectedStocktake, items: updatedItems };
+                setSelectedStocktake(updatedSt);
+                setStocktakes(stocktakes.map(s => s.id === updatedSt.id ? updatedSt : s));
+            };
+
+            const handleUpdateItemReason = (index, reasonText) => {
+                if (!selectedStocktake) return;
+                const updatedItems = [...selectedStocktake.items];
+                updatedItems[index].reason = reasonText;
+
+                const updatedSt = { ...selectedStocktake, items: updatedItems };
+                setSelectedStocktake(updatedSt);
+                setStocktakes(stocktakes.map(s => s.id === updatedSt.id ? updatedSt : s));
+            };
+
+            const handleScanBarcodeInStocktake = (e) => {
+                e.preventDefault();
+                if (!scanInput.trim() || !selectedStocktake) return;
+                const code = scanInput.trim().toUpperCase();
+
+                const itemIndex = selectedStocktake.items.findIndex(i => i.sku.toUpperCase() === code);
+                if (itemIndex !== -1) {
+                    const updatedItems = [...selectedStocktake.items];
+                    const target = updatedItems[itemIndex];
+                    target.physicalQty = (Number(target.physicalQty) || 0) + 1;
+                    target.variance = target.physicalQty - target.systemQty;
+
+                    const updatedSt = { ...selectedStocktake, items: updatedItems };
+                    setSelectedStocktake(updatedSt);
+                    setStocktakes(stocktakes.map(s => s.id === updatedSt.id ? updatedSt : s));
+                    setScanInput('');
+                } else {
+                    alert(`Không tìm thấy SKU "${code}" trong danh mục kiểm kê của phiếu này!`);
+                }
+            };
+
+            const handleSaveDraft = () => alert('Đã lưu nháp tiến độ kiểm kê thành công!');
+
+            const handleSubmitForApproval = () => {
+                const updatedSt = { ...selectedStocktake, status: 'PENDING_APPROVAL' };
+                setSelectedStocktake(updatedSt);
+                setStocktakes(stocktakes.map(s => s.id === updatedSt.id ? updatedSt : s));
+                alert('Đã gửi phiếu kiểm kê sang trạng thái "Chờ duyệt"!');
+            };
+
+            const handleApproveAndPost = () => {
+                if (currentUser.role !== 'MANAGER' && currentUser.role !== 'ADMIN') {
+                    alert('Chức năng duyệt cân bằng kho yêu cầu quyền MANAGER hoặc ADMIN!');
+                    return;
+                }
+
+                if (!confirm('Xác nhận duyệt cân bằng kho? Thao tác này sẽ tự động cập nhật tồn kho thực tế và ghi sổ kho.')) return;
+
+                let updatedProducts = [...products];
+                selectedStocktake.items.forEach(it => {
+                    updatedProducts = updatedProducts.map(p => p.sku === it.sku ? { ...p, onHand: it.physicalQty } : p);
+                });
+                setProducts(updatedProducts);
+
+                let newLedgerEntries = [...ledgers];
+                selectedStocktake.items.forEach(it => {
+                    if (it.variance !== 0) {
+                        newLedgerEntries.unshift({
+                            id: 'ldg-' + Date.now() + Math.random().toString(36).substr(2, 4),
+                            timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16),
+                            docCode: selectedStocktake.code,
+                            type: it.variance > 0 ? 'NHAP_KHO_KK' : 'XUAT_KHO_KK',
+                            sku: it.sku,
+                            productName: it.productName,
+                            warehouseName: selectedStocktake.warehouseName,
+                            warehouseId: selectedStocktake.warehouseId,
+                            change: it.variance,
+                            balanceAfter: it.physicalQty,
+                            actor: currentUser.name
+                        });
+                    }
+                });
+                setLedgers(newLedgerEntries);
+
+                const updatedSt = { ...selectedStocktake, status: 'APPROVED_POSTED' };
+                setSelectedStocktake(updatedSt);
+                setStocktakes(stocktakes.map(s => s.id === updatedSt.id ? updatedSt : s));
+
+                alert('Đã duyệt cân bằng kho và cập nhật thẻ kho thành công!');
+            };
+
+            const handleDeleteStocktake = (id) => {
+                if (!confirm('Bạn có chắc chắn muốn xóa phiếu kiểm kê này không?')) return;
+                setStocktakes(stocktakes.filter(s => s.id !== id));
+                if (selectedStocktake?.id === id) setSelectedStocktake(null);
+                alert('Đã xóa phiếu thành công!');
+            };
+
             return (
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-                    <h3 className="font-bold text-lg text-slate-800">🖨️ In Tem Nhãn Barcode / QR Code</h3>
-                    <div className="flex space-x-4 items-center">
-                        <select value={selectedSku} onChange={(e) => setSelectedSku(e.target.value)} className="px-3 py-2 border rounded-xl text-sm bg-white">
-                            {products.map(p => <option key={p.sku} value={p.sku}>{p.sku} - {p.name}</option>)}
-                        </select>
-                        <button onClick={() => window.print()} className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow">In Tem Ngay</button>
+                <div className="space-y-6">
+                    {!selectedStocktake && !isCreating && (
+                        <div className="space-y-6">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                                <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-1">
+                                    <div className="text-xs font-bold text-slate-500 uppercase">Tổng số phiếu kiểm kê</div>
+                                    <div className="text-3xl font-black text-indigo-600">{totalStocktakes}</div>
+                                    <div className="text-xs text-slate-400">Quản lý toàn bộ hệ thống</div>
+                                </div>
+                                <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-1">
+                                    <div className="text-xs font-bold text-amber-600 uppercase">Đang kiểm (Nháp)</div>
+                                    <div className="text-3xl font-black text-amber-600">{draftCount}</div>
+                                    <div className="text-xs text-slate-400">Phiếu đang nhập liệu</div>
+                                </div>
+                                <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-1">
+                                    <div className="text-xs font-bold text-blue-600 uppercase">Chờ duyệt cân bằng</div>
+                                    <div className="text-3xl font-black text-blue-600">{pendingCount}</div>
+                                    <div className="text-xs text-slate-400">Đang chờ Manager phê duyệt</div>
+                                </div>
+                                <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-1">
+                                    <div className="text-xs font-bold text-rose-600 uppercase">Tổng SKU chênh lệch</div>
+                                    <div className="text-3xl font-black text-rose-600">{totalVarianceCount}</div>
+                                    <div className="text-xs text-slate-400">Cần xử lý cân bằng kho</div>
+                                </div>
+                            </div>
+
+                            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-center gap-4">
+                                <div className="flex flex-wrap items-center gap-3 w-full md:w-auto flex-1">
+                                    <div className="relative flex-1 md:w-72">
+                                        <input
+                                            type="text"
+                                            placeholder="Tìm kiếm theo mã phiếu (VD: KK-2026)..."
+                                            value={searchCode}
+                                            onChange={(e) => setSearchCode(e.target.value)}
+                                            className="w-full px-3 py-2 pl-9 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                        />
+                                        <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                                    </div>
+                                    <select
+                                        value={filterWh}
+                                        onChange={(e) => setFilterWh(e.target.value)}
+                                        className="px-3 py-2 border rounded-xl text-xs font-bold bg-white"
+                                    >
+                                        <option value="ALL">Tất cả kho</option>
+                                        {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                                    </select>
+                                    <select
+                                        value={filterStatus}
+                                        onChange={(e) => setFilterStatus(e.target.value)}
+                                        className="px-3 py-2 border rounded-xl text-xs font-bold bg-white"
+                                    >
+                                        <option value="ALL">Tất cả trạng thái</option>
+                                        <option value="DRAFT">Đang kiểm (Nháp)</option>
+                                        <option value="PENDING_APPROVAL">Chờ duyệt</option>
+                                        <option value="APPROVED_POSTED">Đã cân bằng</option>
+                                    </select>
+                                </div>
+                                {hasPermission('create') && (
+                                    <button
+                                        onClick={() => setIsCreating(true)}
+                                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow transition whitespace-nowrap"
+                                    >
+                                        + Tạo Phiếu Kiểm Kê
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                                <div className="overflow-x-auto w-full">
+                                    <table className="w-full text-left border-collapse min-w-[950px]">
+                                        <thead>
+                                            <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
+                                                <th className="p-3.5">Mã phiếu</th>
+                                                <th className="p-3.5">Ngày tạo</th>
+                                                <th className="p-3.5">Kho kiểm</th>
+                                                <th className="p-3.5">Người kiểm</th>
+                                                <th className="p-3.5 text-center">Kết quả (Khớp / Lệch)</th>
+                                                <th className="p-3.5 text-center">Trạng thái</th>
+                                                <th className="p-3.5 text-center">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-200 text-sm">
+                                            {filteredStocktakes.map(st => {
+                                                const totalItems = (st.items || []).length;
+                                                const varianceItems = (st.items || []).filter(i => (i.variance || 0) !== 0).length;
+                                                const matchedItems = totalItems - varianceItems;
+                                                const status = st.status || 'DRAFT';
+
+                                                return (
+                                                    <tr key={st.id} className="hover:bg-slate-50">
+                                                        <td className="p-3.5 font-bold text-indigo-600 font-mono">{st.code}</td>
+                                                        <td className="p-3.5 text-xs text-slate-600">{st.createdAt}</td>
+                                                        <td className="p-3.5 font-semibold text-slate-800">{st.warehouseName}</td>
+                                                        <td className="p-3.5 text-xs text-slate-700">{st.createdBy}</td>
+                                                        <td className="p-3.5 text-center">
+                                                            <span className="font-bold text-emerald-600">{matchedItems} khớp</span> / <span className="font-bold text-rose-600">{varianceItems} lệch</span>
+                                                        </td>
+                                                        <td className="p-3.5 text-center">
+                                                            <span className={`px-2.5 py-1 text-[10px] font-extrabold rounded-full ${
+                                                                status === 'APPROVED_POSTED' ? 'bg-emerald-100 text-emerald-700' :
+                                                                status === 'PENDING_APPROVAL' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'
+                                                            }`}>
+                                                                {status === 'APPROVED_POSTED' ? 'ĐÃ CÂN BẰNG' : status === 'PENDING_APPROVAL' ? 'CHỜ DUYỆT' : 'ĐANG KIỂM (NHÁP)'}
+                                                            </span>
+                                                        </td>
+                                                        <td className="p-3.5 text-center space-x-2">
+                                                            <button onClick={() => setSelectedStocktake(st)} className="text-indigo-600 hover:underline font-bold text-xs">Mở nhập liệu</button>
+                                                            {(currentUser.role === 'MANAGER' || currentUser.role === 'ADMIN') && status === 'PENDING_APPROVAL' && (
+                                                                <button onClick={() => setSelectedStocktake(st)} className="text-emerald-600 hover:underline font-bold text-xs">Duyệt</button>
+                                                            )}
+                                                            <button onClick={() => handleDeleteStocktake(st.id)} className="text-rose-600 hover:underline font-bold text-xs">Xóa</button>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                            {filteredStocktakes.length === 0 && (
+                                                <tr>
+                                                    <td colSpan="7" className="p-8 text-center text-slate-400 text-xs">Không tìm thấy phiếu kiểm kê nào phù hợp.</td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {isCreating && (
+                        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+                            <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+                                <h3 className="font-bold text-lg text-slate-800">+ Khởi Tạo Phiếu Kiểm Kê Mới</h3>
+                                <form onSubmit={handleCreateStocktake} className="space-y-4">
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">Chọn Kho Kiểm Kê *</label>
+                                        <select
+                                            value={newWhId}
+                                            onChange={(e) => setNewWhId(e.target.value)}
+                                            className="w-full px-3 py-2 border rounded-xl text-sm font-semibold bg-white"
+                                        >
+                                            {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú kiểm kê</label>
+                                        <textarea
+                                            rows="3"
+                                            placeholder="Nhập lý do hoặc nội dung kiểm kê..."
+                                            value={newNote}
+                                            onChange={(e) => setNewNote(e.target.value)}
+                                            className="w-full px-3 py-2 border rounded-xl text-sm"
+                                        ></textarea>
+                                    </div>
+                                    <div className="flex justify-end space-x-3 pt-2">
+                                        <button type="button" onClick={() => setIsCreating(false)} className="px-4 py-2 border rounded-xl text-xs font-semibold">Hủy</button>
+                                        <button type="submit" className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow">Tạo & Tải SKU Kho</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {selectedStocktake && (
+                        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
+                            <div className="flex flex-wrap justify-between items-center border-b pb-4 gap-4">
+                                <div>
+                                    <button onClick={() => setSelectedStocktake(null)} className="text-xs text-indigo-600 font-bold mb-1 hover:underline">← Quay lại danh sách phiếu</button>
+                                    <div className="flex items-center space-x-3">
+                                        <h3 className="text-xl font-black text-slate-900">Phiếu kiểm kê: {selectedStocktake.code}</h3>
+                                        <span className={`px-2.5 py-1 text-xs font-black rounded-full ${
+                                            selectedStocktake.status === 'APPROVED_POSTED' ? 'bg-emerald-100 text-emerald-700' :
+                                            selectedStocktake.status === 'PENDING_APPROVAL' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'
+                                        }`}>
+                                            {selectedStocktake.status === 'APPROVED_POSTED' ? 'ĐÃ CÂN BẰNG' : selectedStocktake.status === 'PENDING_APPROVAL' ? 'CHỜ DUYỆT' : 'ĐANG KIỂM (NHÁP)'}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-500 mt-1">Kho: <b>{selectedStocktake.warehouseName}</b> | Người tạo: {selectedStocktake.createdBy} | Ngày: {selectedStocktake.createdAt}</p>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        onClick={() => setTimeout(() => window.print(), 200)}
+                                        className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow flex items-center space-x-1.5 transition"
+                                    >
+                                        <i data-lucide="printer" className="w-4 h-4"></i>
+                                        <span>In Biên Bản</span>
+                                    </button>
+
+                                    {selectedStocktake.status !== 'APPROVED_POSTED' && (
+                                        <>
+                                            <button onClick={handleSaveDraft} className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition">
+                                                💾 Lưu Nháp
+                                            </button>
+                                            <button onClick={handleSubmitForApproval} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow transition">
+                                                📤 Gửi Duyệt
+                                            </button>
+                                        </>
+                                    )}
+
+                                    {selectedStocktake.status === 'PENDING_APPROVAL' && (currentUser.role === 'MANAGER' || currentUser.role === 'ADMIN') && (
+                                        <button onClick={handleApproveAndPost} className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow transition">
+                                            ✅ Duyệt & Cân Bằng Kho (Auto-Post)
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            {selectedStocktake.status !== 'APPROVED_POSTED' && (
+                                <form onSubmit={handleScanBarcodeInStocktake} className="p-4 bg-indigo-50/60 rounded-xl border border-indigo-200 flex items-center space-x-3">
+                                    <i data-lucide="scan" className="w-5 h-5 text-indigo-600 flex-shrink-0"></i>
+                                    <input
+                                        type="text"
+                                        placeholder="Quét hoặc nhập nhanh mã SKU để cộng dồn +1 vào Tồn thực tế..."
+                                        value={scanInput}
+                                        onChange={(e) => setScanInput(e.target.value)}
+                                        className="flex-1 px-3 py-2 border rounded-xl text-xs font-mono font-bold uppercase bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    />
+                                    <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow">
+                                        Cộng +1
+                                    </button>
+                                </form>
+                            )}
+
+                            <div className="overflow-x-auto w-full">
+                                <table className="w-full text-left border-collapse min-w-[900px]">
+                                    <thead>
+                                        <tr className="bg-slate-50 border-b text-xs font-bold text-slate-600 uppercase">
+                                            <th className="p-3.5">Mã SKU</th>
+                                            <th className="p-3.5">Tên sản phẩm</th>
+                                            <th className="p-3.5 text-center">Tồn hệ thống</th>
+                                            <th className="p-3.5 text-center">Tồn thực tế</th>
+                                            <th className="p-3.5 text-center">Chênh lệch</th>
+                                            <th className="p-3.5">Lý do chênh lệch</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y text-sm">
+                                        {selectedStocktake.items.map((it, idx) => {
+                                            const variance = it.variance || 0;
+                                            let varianceStyle = 'text-slate-600 font-bold';
+                                            if (variance < 0) varianceStyle = 'text-rose-600 font-black bg-rose-50 px-2 py-1 rounded';
+                                            else if (variance > 0) varianceStyle = 'text-emerald-600 font-black bg-emerald-50 px-2 py-1 rounded';
+
+                                            return (
+                                                <tr key={idx} className="hover:bg-slate-50">
+                                                    <td className="p-3.5 font-bold text-indigo-600 font-mono">{it.sku}</td>
+                                                    <td className="p-3.5 font-semibold text-slate-800">{it.productName}</td>
+                                                    <td className="p-3.5 text-center font-bold text-slate-700">{it.systemQty} {it.baseUom}</td>
+                                                    <td className="p-3.5 text-center">
+                                                        {selectedStocktake.status === 'APPROVED_POSTED' ? (
+                                                            <span className="font-black text-slate-900">{it.physicalQty} {it.baseUom}</span>
+                                                        ) : (
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                value={it.physicalQty}
+                                                                onChange={(e) => handleUpdateItemPhysical(idx, e.target.value)}
+                                                                className="w-24 px-2 py-1.5 border rounded-lg text-center font-bold text-sm bg-white focus:ring-2 focus:ring-indigo-500"
+                                                            />
+                                                        )}
+                                                    </td>
+                                                    <td className="p-3.5 text-center">
+                                                        <span className={varianceStyle}>{variance > 0 ? `+${variance}` : variance} {it.baseUom}</span>
+                                                    </td>
+                                                    <td className="p-3.5">
+                                                        {selectedStocktake.status === 'APPROVED_POSTED' ? (
+                                                            <span className="text-xs text-slate-600">{it.reason || 'Không có'}</span>
+                                                        ) : (
+                                                            <input
+                                                                type="text"
+                                                                placeholder="Nhập lý do lệch..."
+                                                                value={it.reason || ''}
+                                                                onChange={(e) => handleUpdateItemReason(idx, e.target.value)}
+                                                                className="w-full px-3 py-1.5 border rounded-lg text-xs bg-white"
+                                                            />
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div id="printable-stocktake" className="hidden print:block p-8 bg-white space-y-6 text-slate-900">
+                                <div className="text-center space-y-1 border-b pb-4">
+                                    <div className="font-extrabold text-sm uppercase text-slate-600">{appName}</div>
+                                    <h2 className="font-black text-2xl">BIÊN BẢN KIỂM KÊ KHO & CÂN BẰNG</h2>
+                                    <p className="text-xs font-mono">Mã phiếu: {selectedStocktake.code} | Ngày: {selectedStocktake.createdAt}</p>
+                                </div>
+                                <div className="text-xs space-y-1">
+                                    <div>Kho kiểm kê: <b>{selectedStocktake.warehouseName}</b></div>
+                                    <div>Người lập phiếu: <b>{selectedStocktake.createdBy}</b></div>
+                                    <div>Trạng thái: <b>{selectedStocktake.status}</b></div>
+                                    <div>Ghi chú: {selectedStocktake.note}</div>
+                                </div>
+                                <table className="w-full text-left border-collapse border border-slate-400 text-xs">
+                                    <thead>
+                                        <tr className="bg-slate-200">
+                                            <th className="border border-slate-400 p-2">Mã SKU</th>
+                                            <th className="border border-slate-400 p-2">Tên sản phẩm</th>
+                                            <th className="border border-slate-400 p-2 text-center">Tồn sổ sách</th>
+                                            <th className="border border-slate-400 p-2 text-center">Tồn thực tế</th>
+                                            <th className="border border-slate-400 p-2 text-center">Chênh lệch</th>
+                                            <th className="border border-slate-400 p-2">Lý do</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {selectedStocktake.items.map((it, i) => (
+                                            <tr key={i}>
+                                                <td className="border border-slate-400 p-2 font-mono font-bold">{it.sku}</td>
+                                                <td className="border border-slate-400 p-2">{it.productName}</td>
+                                                <td className="border border-slate-400 p-2 text-center">{it.systemQty}</td>
+                                                <td className="border border-slate-400 p-2 text-center font-bold">{it.physicalQty}</td>
+                                                <td className="border border-slate-400 p-2 text-center font-bold">{it.variance}</td>
+                                                <td className="border border-slate-400 p-2">{it.reason}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                <div className="grid grid-cols-3 pt-8 text-center text-xs font-bold">
+                                    <div>Thủ kho<br/><br/><br/>(Ký, ghi rõ họ tên)</div>
+                                    <div>Kế toán kho<br/><br/><br/>(Ký, ghi rõ họ tên)</div>
+                                    <div>Quản lý / Giám đốc<br/><br/><br/>(Ký, duyệt)</div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // --- REPORT VIEW ---
+        function ReportView({ products, warehouses, ledgers, appName, selectedSkuForLedger, setSelectedSkuForLedger }) {
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const monthStartStr = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+
+            const [fromDate, setFromDate] = useState(monthStartStr);
+            const [toDate, setToDate] = useState(todayStr);
+            const [reportWh, setReportWh] = useState('ALL');
+            const [searchQuery, setSearchQuery] = useState('');
+            const [ledgerModalSku, setLedgerModalSku] = useState(null);
+
+            const handleQuickPreset = (preset) => {
+                const now = new Date();
+                const todayIso = now.toISOString().slice(0, 10);
+                if (preset === 'today') {
+                    setFromDate(todayIso);
+                    setToDate(todayIso);
+                } else if (preset === '7days') {
+                    const past = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+                    setFromDate(past);
+                    setToDate(todayIso);
+                } else if (preset === 'month') {
+                    setFromDate(new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10));
+                    setToDate(todayIso);
+                }
+            };
+
+            const reportData = useMemo(() => {
+                return products.map(p => {
+                    const skuLedgers = ledgers.filter(l => {
+                        if (l.sku !== p.sku) return false;
+                        if (reportWh !== 'ALL' && l.warehouseId !== reportWh) return false;
+                        const lDate = l.timestamp ? l.timestamp.slice(0, 10) : '';
+                        if (fromDate && lDate < fromDate) return false;
+                        if (toDate && lDate > toDate) return false;
+                        return true;
+                    });
+
+                    const priorLedgers = ledgers.filter(l => {
+                        if (l.sku !== p.sku) return false;
+                        if (reportWh !== 'ALL' && l.warehouseId !== reportWh) return false;
+                        const lDate = l.timestamp ? l.timestamp.slice(0, 10) : '';
+                        if (fromDate && lDate < fromDate) return true;
+                        return false;
+                    });
+
+                    let priorChangeSum = priorLedgers.reduce((acc, l) => acc + (l.change || 0), 0);
+                    let opening = (p.onHand || 0) - ledgers.filter(l => l.sku === p.sku && (reportWh === 'ALL' || l.warehouseId === reportWh)).reduce((acc, l) => acc + (l.change || 0), 0) + priorChangeSum;
+                    if (isNaN(opening) || opening < 0) opening = 0;
+
+                    let inQty = 0;
+                    let outQty = 0;
+
+                    skuLedgers.forEach(l => {
+                        if ((l.change || 0) > 0) inQty += l.change;
+                        else outQty += Math.abs(l.change);
+                    });
+
+                    const closing = opening + inQty - outQty;
+
+                    return {
+                        sku: p.sku,
+                        name: p.name,
+                        baseUom: p.baseUom || 'Cái',
+                        opening,
+                        inQty,
+                        outQty,
+                        closing
+                    };
+                }).filter(row => {
+                    const matchesSearch = searchQuery.trim() === '' ||
+                        row.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                        row.name.toLowerCase().includes(searchQuery.toLowerCase());
+                    return matchesSearch;
+                });
+            }, [products, ledgers, fromDate, toDate, reportWh, searchQuery]);
+
+            const totalOpening = reportData.reduce((acc, r) => acc + r.opening, 0);
+            const totalIn = reportData.reduce((acc, r) => acc + r.inQty, 0);
+            const totalOut = reportData.reduce((acc, r) => acc + r.outQty, 0);
+            const totalClosing = reportData.reduce((acc, r) => acc + r.closing, 0);
+
+            const handleExportCsv = () => {
+                let csvContent = "\uFEFFMã SKU,Tên sản phẩm,ĐVT,Tồn đầu kỳ,Nhập trong kỳ,Xuất trong kỳ,Tồn cuối kỳ\n";
+                reportData.forEach(row => {
+                    csvContent += `"${row.sku}","${row.name}","${row.baseUom}",${row.opening},${row.inQty},${row.outQty},${row.closing}\n`;
+                });
+
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.setAttribute('href', url);
+                link.setAttribute('download', `bao_cao_nxd_${fromDate}_${toDate}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                alert('Đã xuất file Excel (CSV) thành công!');
+            };
+
+            const handleExportLedgerCsv = (sku, skuName) => {
+                const itemLedgers = ledgers.filter(l => l.sku === sku);
+                let csvContent = `\uFEFFTHẺ KHO CHI TIẾT - SKU: ${sku} (${skuName})\n`;
+                csvContent += "Thời gian,Mã phiếu,Loại giao dịch,Biến động,Tồn sau GD,Kho,Người thực hiện\n";
+                itemLedgers.forEach(l => {
+                    csvContent += `"${l.timestamp}","${l.docCode}","${l.type}",${l.change},${l.balanceAfter},"${l.warehouseName}","${l.actor}"\n`;
+                });
+
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.setAttribute('href', url);
+                link.setAttribute('download', `the_kho_${sku}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                alert(`Đã xuất thẻ kho CSV cho SKU ${sku} thành công!`);
+            };
+
+            return (
+                <div className="space-y-6">
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 print:hidden">
+                        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                            <div>
+                                <h3 className="text-lg font-extrabold text-slate-800">📊 Báo Cáo Nhập - Xuất - Tồn & Thẻ Kho</h3>
+                                <p className="text-xs text-slate-500">Tổng hợp số liệu biến động hàng hóa theo thời gian và kho hàng.</p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button onClick={() => handleQuickPreset('today')} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-700">Hôm nay</button>
+                                <button onClick={() => handleQuickPreset('7days')} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-700">7 ngày qua</button>
+                                <button onClick={() => handleQuickPreset('month')} className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-bold">Tháng này</button>
+                                <button onClick={handleExportCsv} className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow flex items-center space-x-1">
+                                    <i data-lucide="file-spreadsheet" className="w-3.5 h-3.5"></i>
+                                    <span>Xuất Excel (CSV)</span>
+                                </button>
+                                <button onClick={() => window.print()} className="px-4 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold shadow flex items-center space-x-1">
+                                    <i data-lucide="printer" className="w-3.5 h-3.5"></i>
+                                    <span>In Báo Cáo</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t">
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 mb-1">Từ ngày:</label>
+                                <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="w-full px-3 py-2 border rounded-xl text-xs font-bold bg-white" />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 mb-1">Đến ngày:</label>
+                                <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-full px-3 py-2 border rounded-xl text-xs font-bold bg-white" />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 mb-1">Kho hàng:</label>
+                                <select value={reportWh} onChange={(e) => setReportWh(e.target.value)} className="w-full px-3 py-2 border rounded-xl text-xs font-bold bg-white">
+                                    <option value="ALL">Tất cả các kho</option>
+                                    {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-700 mb-1">Tìm kiếm SKU / Tên:</label>
+                                <input
+                                    type="text"
+                                    placeholder="Nhập mã hoặc tên SKU..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    className="w-full px-3 py-2 border rounded-xl text-xs font-bold bg-white"
+                                />
+                            </div>
+                        </div>
                     </div>
-                    <div id="printable-labels" className="p-6 border-2 border-dashed rounded-xl inline-block bg-white text-center space-y-2">
-                        <div className="font-extrabold text-xs text-indigo-700 uppercase">{appName}</div>
-                        <div className="font-bold text-sm">{selectedSku}</div>
-                        <div className="flex justify-center"><QRCodeRender value={selectedSku} size={80} /></div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-1">
+                            <div className="text-xs font-bold text-slate-500 uppercase">Tổng Tồn Đầu Kỳ</div>
+                            <div className="text-3xl font-black text-slate-800">{totalOpening.toLocaleString()}</div>
+                            <div className="text-xs text-slate-400">Đơn vị quy đổi</div>
+                        </div>
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-1">
+                            <div className="text-xs font-bold text-emerald-600 uppercase">Tổng Nhập Trong Kỳ</div>
+                            <div className="text-3xl font-black text-emerald-600">+{totalIn.toLocaleString()}</div>
+                            <div className="text-xs text-slate-400">Phiếu nhập & điều chỉnh tăng</div>
+                        </div>
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-1">
+                            <div className="text-xs font-bold text-rose-600 uppercase">Tổng Xuất Trong Kỳ</div>
+                            <div className="text-3xl font-black text-rose-600">-{totalOut.toLocaleString()}</div>
+                            <div className="text-xs text-slate-400">Phiếu xuất & điều chỉnh giảm</div>
+                        </div>
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-1">
+                            <div className="text-xs font-bold text-indigo-600 uppercase">Tổng Tồn Cuối Kỳ</div>
+                            <div className="text-3xl font-black text-indigo-600">{totalClosing.toLocaleString()}</div>
+                            <div className="text-xs text-slate-400">Tồn kho thực tế hiện tại</div>
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div className="overflow-x-auto w-full">
+                            <table className="w-full text-left border-collapse min-w-[950px]">
+                                <thead>
+                                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
+                                        <th className="p-3.5">Mã SKU</th>
+                                        <th className="p-3.5">Tên sản phẩm</th>
+                                        <th className="p-3.5 text-center">ĐVT</th>
+                                        <th className="p-3.5 text-center">Tồn đầu kỳ</th>
+                                        <th className="p-3.5 text-center text-emerald-700">Nhập trong kỳ</th>
+                                        <th className="p-3.5 text-center text-rose-700">Xuất trong kỳ</th>
+                                        <th className="p-3.5 text-center">Tồn cuối kỳ</th>
+                                        <th className="p-3.5 text-center">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200 text-sm">
+                                    {reportData.map((row, idx) => (
+                                        <tr key={idx} className="hover:bg-slate-50">
+                                            <td className="p-3.5 font-bold text-indigo-600 font-mono">{row.sku}</td>
+                                            <td className="p-3.5 font-semibold text-slate-800">{row.name}</td>
+                                            <td className="p-3.5 text-center text-xs text-slate-600">{row.baseUom}</td>
+                                            <td className="p-3.5 text-center font-bold text-slate-700">{row.opening}</td>
+                                            <td className="p-3.5 text-center font-black text-emerald-600">+{row.inQty}</td>
+                                            <td className="p-3.5 text-center font-black text-rose-600">-{row.outQty}</td>
+                                            <td className="p-3.5 text-center font-black text-indigo-900">{row.closing}</td>
+                                            <td className="p-3.5 text-center">
+                                                <button
+                                                    onClick={() => setLedgerModalSku(row.sku)}
+                                                    className="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-bold transition"
+                                                >
+                                                    Xem Thẻ kho
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {reportData.length === 0 && (
+                                        <tr>
+                                            <td colSpan="8" className="p-8 text-center text-slate-400 text-xs">Không có dữ liệu báo cáo trong khoảng thời gian này.</td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="printable-report" className="hidden print:block p-8 bg-white space-y-6 text-slate-900">
+                        <div className="text-center space-y-1 border-b pb-4">
+                            <div className="font-extrabold text-sm uppercase text-slate-600">{appName}</div>
+                            <h2 className="font-black text-2xl">BÁO CÁO NHẬP - XUẤT - TỒN KHO</h2>
+                            <p className="text-xs font-mono">Từ ngày: {fromDate} Đến ngày: {toDate}</p>
+                        </div>
+                        <table className="w-full text-left border-collapse border border-slate-400 text-xs">
+                            <thead>
+                                <tr className="bg-slate-200">
+                                    <th className="border border-slate-400 p-2">Mã SKU</th>
+                                    <th className="border border-slate-400 p-2">Tên sản phẩm</th>
+                                    <th className="border border-slate-400 p-2 text-center">ĐVT</th>
+                                    <th className="border border-slate-400 p-2 text-center">Tồn đầu</th>
+                                    <th className="border border-slate-400 p-2 text-center">Nhập</th>
+                                    <th className="border border-slate-400 p-2 text-center">Xuất</th>
+                                    <th className="border border-slate-400 p-2 text-center">Tồn cuối</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {reportData.map((row, i) => (
+                                    <tr key={i}>
+                                        <td className="border border-slate-400 p-2 font-mono font-bold">{row.sku}</td>
+                                        <td className="border border-slate-400 p-2">{row.name}</td>
+                                        <td className="border border-slate-400 p-2 text-center">{row.baseUom}</td>
+                                        <td className="border border-slate-400 p-2 text-center">{row.opening}</td>
+                                        <td className="border border-slate-400 p-2 text-center font-bold">+{row.inQty}</td>
+                                        <td className="border border-slate-400 p-2 text-center font-bold">-{row.outQty}</td>
+                                        <td className="border border-slate-400 p-2 text-center font-bold">{row.closing}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {ledgerModalSku && (
+                        <StockLedgerModal
+                            sku={ledgerModalSku}
+                            products={products}
+                            ledgers={ledgers}
+                            onClose={() => setLedgerModalSku(null)}
+                            onExportCsv={handleExportLedgerCsv}
+                        />
+                    )}
+                </div>
+            );
+        }
+
+        function StockLedgerModal({ sku, products, ledgers, onClose, onExportCsv }) {
+            const product = products.find(p => p.sku === sku) || { name: 'Sản phẩm', baseUom: 'Cái', onHand: 0 };
+            const itemLedgers = ledgers.filter(l => l.sku === sku);
+
+            return (
+                <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-5 max-h-[90vh] flex flex-col">
+                        <div className="flex justify-between items-center border-b pb-3 flex-shrink-0">
+                            <div>
+                                <h3 className="font-extrabold text-lg text-slate-900">📖 Thẻ Kho Chi Tiết (Stock Ledger): <span className="text-indigo-600 font-mono">{sku}</span></h3>
+                                <p className="text-xs text-slate-500">{product.name} | Đơn vị: {product.baseUom}</p>
+                            </div>
+                            <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-6 h-6"></i></button>
+                        </div>
+
+                        <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border flex-shrink-0">
+                            <div className="text-xs font-bold text-slate-700">Tổng số giao dịch biến động: <span className="text-indigo-600">{itemLedgers.length}</span></div>
+                            <button
+                                onClick={() => onExportCsv(sku, product.name)}
+                                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow flex items-center space-x-1"
+                            >
+                                <i data-lucide="file-spreadsheet" className="w-3.5 h-3.5"></i>
+                                <span>Xuất Thẻ Kho (CSV)</span>
+                            </button>
+                        </div>
+
+                        <div className="overflow-y-auto flex-1 border rounded-xl">
+                            <table className="w-full text-left border-collapse">
+                                <thead>
+                                    <tr className="bg-slate-100 border-b text-xs font-bold text-slate-700 uppercase sticky top-0 z-10">
+                                        <th className="p-3">Thời gian</th>
+                                        <th className="p-3">Mã phiếu</th>
+                                        <th className="p-3">Loại nghiệp vụ</th>
+                                        <th className="p-3 text-center">Biến động</th>
+                                        <th className="p-3 text-center">Tồn sau GD</th>
+                                        <th className="p-3">Kho hàng</th>
+                                        <th className="p-3">Người thực hiện</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y text-sm">
+                                    {itemLedgers.map((l, i) => {
+                                        const isPlus = (l.change || 0) > 0;
+                                        return (
+                                            <tr key={i} className="hover:bg-slate-50">
+                                                <td className="p-3 text-xs text-slate-600 font-mono">{l.timestamp}</td>
+                                                <td className="p-3 font-bold text-indigo-600 font-mono">{l.docCode}</td>
+                                                <td className="p-3 text-xs font-semibold text-slate-700">{l.type}</td>
+                                                <td className={`p-3 text-center font-black ${isPlus ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                                    {isPlus ? `+${l.change}` : l.change} {product.baseUom}
+                                                </td>
+                                                <td className="p-3 text-center font-bold text-slate-900">{l.balanceAfter} {product.baseUom}</td>
+                                                <td className="p-3 text-xs text-slate-600">{l.warehouseName}</td>
+                                                <td className="p-3 text-xs text-slate-700">{l.actor}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                    {itemLedgers.length === 0 && (
+                                        <tr>
+                                            <td colSpan="7" className="p-8 text-center text-slate-400 text-xs">Chưa có lịch sử giao dịch biến động nào cho mã SKU này.</td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div className="flex justify-end pt-2 border-t flex-shrink-0">
+                            <button onClick={onClose} className="px-5 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold">Đóng</button>
+                        </div>
                     </div>
                 </div>
             );
         }
 
-        function QRCodeRender({ value, size = 80 }) {
+        // --- ENHANCED PROFESSIONAL LABEL PRINT STUDIO ---
+        function LabelPrintView({ products, warehouses, appName }) {
+            const [activeSubTab, setActiveSubTab] = useState('products'); // 'products' or 'bins'
+            const [searchFilter, setSearchFilter] = useState('');
+            const [selectedWarehouseForBins, setSelectedWarehouseForBins] = useState(warehouses[0]?.id || '');
+
+            // Print queue: array of { id, type: 'PRODUCT'|'BIN', code, name, subInfo, copies }
+            const [printQueue, setPrintQueue] = useState([
+                { id: 'q-1', type: 'PRODUCT', code: products[0]?.sku || 'SP-IP15-PRO', name: products[0]?.name || 'Điện thoại iPhone 15 Pro', subInfo: products[0]?.category || 'Điện tử', copies: 1 },
+                { id: 'q-2', type: 'BIN', code: 'A1-01-01', name: 'Ô vị trí A1-01-01', subInfo: 'Kho Tổng TP.HCM > Khu A > Kệ A1', copies: 1 }
+            ]);
+
+            // Template configuration state
+            const [codeType, setCodeType] = useState('QR'); // 'QR' or 'BARCODE'
+            const [showAppHeader, setShowAppHeader] = useState(true);
+            const [showName, setShowName] = useState(true);
+            const [showTextCode, setShowTextCode] = useState(true);
+            const [paperSize, setPaperSize] = useState('A4_GRID'); // 'A4_GRID', 'THERMAL_SINGLE', 'THERMAL_DOUBLE'
+
+            const handleAddProductToQueue = (p) => {
+                const existingIndex = printQueue.findIndex(q => q.type === 'PRODUCT' && q.code === p.sku);
+                if (existingIndex !== -1) {
+                    const updated = [...printQueue];
+                    updated[existingIndex].copies += 1;
+                    setPrintQueue(updated);
+                } else {
+                    setPrintQueue([...printQueue, {
+                        id: 'q-' + Date.now() + Math.random(),
+                        type: 'PRODUCT',
+                        code: p.sku,
+                        name: p.name,
+                        subInfo: p.category || 'Hàng hóa',
+                        copies: 1
+                    }]);
+                }
+            };
+
+            const handleAddBinToQueue = (bin, info) => {
+                const binCode = bin.code;
+                const existingIndex = printQueue.findIndex(q => q.type === 'BIN' && q.code === binCode);
+                if (existingIndex !== -1) {
+                    const updated = [...printQueue];
+                    updated[existingIndex].copies += 1;
+                    setPrintQueue(updated);
+                } else {
+                    setPrintQueue([...printQueue, {
+                        id: 'q-' + Date.now() + Math.random(),
+                        type: 'BIN',
+                        code: binCode,
+                        name: `Vị trí ${binCode}`,
+                        subInfo: `${info.warehouseName} > ${info.zoneName} > ${info.rackName}`,
+                        copies: 1
+                    }]);
+                }
+            };
+
+            const handleAddAllBinsInWarehouse = (whId) => {
+                const wh = warehouses.find(w => w.id === whId);
+                if (!wh) return;
+                let addedCount = 0;
+                let newQueue = [...printQueue];
+
+                (wh.zones || []).forEach(z => {
+                    (z.racks || []).forEach(r => {
+                        (r.bins || []).forEach(b => {
+                            const exists = newQueue.find(q => q.type === 'BIN' && q.code === b.code);
+                            if (!exists) {
+                                newQueue.push({
+                                    id: 'q-' + Date.now() + Math.random(),
+                                    type: 'BIN',
+                                    code: b.code,
+                                    name: `Vị trí ${b.code}`,
+                                    subInfo: `${wh.name} > ${z.name} > ${r.name}`,
+                                    copies: 1
+                                });
+                                addedCount++;
+                            }
+                        });
+                    });
+                });
+
+                setPrintQueue(newQueue);
+                alert(`Đã thêm thành công ${addedCount} ô vị trí của kho ${wh.name} vào danh sách chờ in!`);
+            };
+
+            const handleAddBinsInRack = (rack, zone, wh) => {
+                let addedCount = 0;
+                let newQueue = [...printQueue];
+                (rack.bins || []).forEach(b => {
+                    const exists = newQueue.find(q => q.type === 'BIN' && q.code === b.code);
+                    if (!exists) {
+                        newQueue.push({
+                            id: 'q-' + Date.now() + Math.random(),
+                            type: 'BIN',
+                            code: b.code,
+                            name: `Vị trí ${b.code}`,
+                            subInfo: `${wh.name} > ${zone.name} > ${rack.name}`,
+                            copies: 1
+                        });
+                        addedCount++;
+                    }
+                });
+                setPrintQueue(newQueue);
+                alert(`Đã thêm ${addedCount} ô vị trí trong kệ ${rack.name} vào danh sách chờ in!`);
+            };
+
+            const handleUpdateCopies = (id, val) => {
+                const c = Math.max(1, Number(val) || 1);
+                setPrintQueue(printQueue.map(q => q.id === id ? { ...q, copies: c } : q));
+            };
+
+            const handleIncrementCopies = (id) => {
+                setPrintQueue(printQueue.map(q => q.id === id ? { ...q, copies: (q.copies || 1) + 1 } : q));
+            };
+
+            const handleDecrementCopies = (id) => {
+                setPrintQueue(printQueue.map(q => q.id === id ? { ...q, copies: Math.max(1, (q.copies || 1) - 1) } : q));
+            };
+
+            const handleRemoveQueueItem = (id) => {
+                setPrintQueue(printQueue.filter(q => q.id !== id));
+            };
+
+            // Flattened list of individual labels to render according to copies count
+            const expandedLabels = useMemo(() => {
+                let list = [];
+                printQueue.forEach(item => {
+                    for (let i = 0; i < (item.copies || 1); i++) {
+                        list.push({ ...item, instanceKey: `${item.id}-${i}` });
+                    }
+                });
+                return list;
+            }, [printQueue]);
+
+            const currentWarehouse = warehouses.find(w => w.id === selectedWarehouseForBins) || warehouses[0];
+
+            return (
+                <div className="space-y-6">
+                    {/* Top Studio Header & Configuration Panel */}
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-6 print:hidden">
+                        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                            <div>
+                                <h3 className="text-xl font-extrabold text-slate-800">🖨️ Studio In Tem Nhãn Mã Vạch & QR Code Chuyên Nghiệp</h3>
+                                <p className="text-xs text-slate-500">Thiết lập mẫu tem, chọn sản phẩm hoặc vị trí kho và in ấn hàng loạt chuẩn xác.</p>
+                            </div>
+                            <button
+                                onClick={() => {
+                                    if (expandedLabels.length === 0) {
+                                        alert('Danh sách chờ in đang trống!');
+                                        return;
+                                    }
+                                    window.print();
+                                }}
+                                className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md flex items-center space-x-2 transition"
+                            >
+                                <i data-lucide="printer" className="w-4 h-4"></i>
+                                <span>In Tem Ngay ({expandedLabels.length} tem)</span>
+                            </button>
+                        </div>
+
+                        {/* Configuration Grid */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t">
+                            {/* 1. Code Type */}
+                            <div className="space-y-2">
+                                <label className="block text-xs font-extrabold text-slate-700 uppercase">1. Loại mã vạch:</label>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCodeType('QR')}
+                                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition ${codeType === 'QR' ? 'bg-indigo-600 text-white border-indigo-600 shadow' : 'bg-white text-slate-700 hover:bg-slate-50'}`}
+                                    >
+                                        QR Code (2D)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCodeType('BARCODE')}
+                                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition ${codeType === 'BARCODE' ? 'bg-indigo-600 text-white border-indigo-600 shadow' : 'bg-white text-slate-700 hover:bg-slate-50'}`}
+                                    >
+                                        Barcode (Code 128)
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* 2. Display Checkboxes */}
+                            <div className="space-y-2">
+                                <label className="block text-xs font-extrabold text-slate-700 uppercase">2. Nội dung hiển thị trên tem:</label>
+                                <div className="space-y-1.5 text-xs">
+                                    <label className="flex items-center space-x-2 cursor-pointer">
+                                        <input type="checkbox" checked={showAppHeader} onChange={(e) => setShowAppHeader(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4" />
+                                        <span className="font-semibold text-slate-700">Hiện tiêu đề kho ({appName})</span>
+                                    </label>
+                                    <label className="flex items-center space-x-2 cursor-pointer">
+                                        <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4" />
+                                        <span className="font-semibold text-slate-700">Hiện tên sản phẩm / vị trí</span>
+                                    </label>
+                                    <label className="flex items-center space-x-2 cursor-pointer">
+                                        <input type="checkbox" checked={showTextCode} onChange={(e) => setShowTextCode(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4" />
+                                        <span className="font-semibold text-slate-700">Hiện mã ký tự bên dưới</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            {/* 3. Paper Size */}
+                            <div className="space-y-2">
+                                <label className="block text-xs font-extrabold text-slate-700 uppercase">3. Khổ giấy in tem:</label>
+                                <select
+                                    value={paperSize}
+                                    onChange={(e) => setPaperSize(e.target.value)}
+                                    className="w-full px-3 py-2.5 border rounded-xl text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                >
+                                    <option value="A4_GRID">Giấy A4 - Chia lưới (Văn phòng)</option>
+                                    <option value="THERMAL_SINGLE">Giấy in nhiệt - Tem đơn (50x30mm)</option>
+                                    <option value="THERMAL_DOUBLE">Giấy in nhiệt - Tem đôi (2 tem/hàng)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Selection & Queue Workspace */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 print:hidden">
+                        {/* Left Selector (7 cols) */}
+                        <div className="lg:col-span-7 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                            <div className="flex border-b">
+                                <button
+                                    onClick={() => setActiveSubTab('products')}
+                                    className={`flex-1 pb-3 text-xs font-extrabold border-b-2 transition ${activeSubTab === 'products' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                                >
+                                    📦 In Tem Sản Phẩm (SKU)
+                                </button>
+                                <button
+                                    onClick={() => setActiveSubTab('bins')}
+                                    className={`flex-1 pb-3 text-xs font-extrabold border-b-2 transition ${activeSubTab === 'bins' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                                >
+                                    📍 In Tem Vị Trí Kho (Bin/Kệ)
+                                </button>
+                            </div>
+
+                            {activeSubTab === 'products' ? (
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <div className="relative flex-1 mr-2">
+                                            <input
+                                                type="text"
+                                                placeholder="Tìm kiếm sản phẩm theo mã SKU hoặc tên..."
+                                                value={searchFilter}
+                                                onChange={(e) => setSearchFilter(e.target.value)}
+                                                className="w-full px-3 py-2 pl-9 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                            />
+                                            <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                                        </div>
+                                        <button
+                                            onClick={() => {
+                                                products.forEach(p => handleAddProductToQueue(p));
+                                                alert(`Đã thêm tất cả ${products.length} sản phẩm vào danh sách chờ in!`);
+                                            }}
+                                            className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold whitespace-nowrap border border-indigo-200 shadow-2xs"
+                                        >
+                                            ⚡ Thêm tất cả SKU
+                                        </button>
+                                    </div>
+                                    <div className="max-h-72 overflow-y-auto space-y-2 border rounded-xl p-2 bg-slate-50">
+                                        {products.filter(p => p.sku.toLowerCase().includes(searchFilter.toLowerCase()) || p.name.toLowerCase().includes(searchFilter.toLowerCase())).map(p => (
+                                            <div key={p.id} className="p-3 bg-white rounded-xl border flex justify-between items-center text-xs hover:border-indigo-400 transition">
+                                                <div>
+                                                    <div className="font-bold text-indigo-600 font-mono">{p.sku}</div>
+                                                    <div className="font-semibold text-slate-800">{p.name}</div>
+                                                    <div className="text-[10px] text-slate-400">Danh mục: {p.category} | Tồn: {p.onHand || 0} {p.baseUom}</div>
+                                                </div>
+                                                <button
+                                                    onClick={() => handleAddProductToQueue(p)}
+                                                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow flex items-center space-x-1"
+                                                >
+                                                    <i data-lucide="plus" className="w-3.5 h-3.5"></i>
+                                                    <span>Thêm vào in</span>
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    <div className="flex items-center space-x-2">
+                                        <select
+                                            value={selectedWarehouseForBins}
+                                            onChange={(e) => setSelectedWarehouseForBins(e.target.value)}
+                                            className="flex-1 px-3 py-2 border rounded-xl text-xs font-bold bg-white"
+                                        >
+                                            {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                                        </select>
+                                        <button
+                                            onClick={() => handleAddAllBinsInWarehouse(selectedWarehouseForBins)}
+                                            className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow whitespace-nowrap flex items-center space-x-1"
+                                        >
+                                            <i data-lucide="check-check" className="w-3.5 h-3.5"></i>
+                                            <span>Chọn tất cả ô trong Kho</span>
+                                        </button>
+                                    </div>
+
+                                    <div className="max-h-72 overflow-y-auto space-y-3 border rounded-xl p-3 bg-slate-50">
+                                        {currentWarehouse?.zones?.map(z => (
+                                            <div key={z.id} className="space-y-2">
+                                                <div className="font-extrabold text-xs text-slate-800 flex items-center justify-between">
+                                                    <span>📂 {z.name}</span>
+                                                </div>
+                                                {(z.racks || []).map(r => (
+                                                    <div key={r.id} className="bg-white p-3 rounded-xl border space-y-2 shadow-2xs">
+                                                        <div className="flex items-center justify-between">
+                                                            <div className="font-bold text-[11px] text-indigo-900">🏷️ {r.name} ({r.bins?.length || 0} ô vị trí)</div>
+                                                            <button
+                                                                onClick={() => handleAddBinsInRack(r, z, currentWarehouse)}
+                                                                className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-[10px] font-bold border border-indigo-200 flex items-center space-x-1 transition"
+                                                            >
+                                                                <i data-lucide="plus-circle" className="w-3 h-3"></i>
+                                                                <span>Chọn tất cả ô trong Kệ này</span>
+                                                            </button>
+                                                        </div>
+                                                        <div className="flex flex-wrap gap-1.5 pt-1 border-t">
+                                                            {(r.bins || []).map(bin => (
+                                                                <button
+                                                                    key={bin.id}
+                                                                    onClick={() => handleAddBinToQueue(bin, {
+                                                                        warehouseName: currentWarehouse.name,
+                                                                        zoneName: z.name,
+                                                                        rackName: r.name
+                                                                    })}
+                                                                    className="px-2 py-1 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 border rounded text-[10px] font-mono font-bold transition flex items-center space-x-1"
+                                                                >
+                                                                    <span>+</span>
+                                                                    <span>{bin.code}</span>
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Right Print Queue List (5 cols) */}
+                        <div className="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 flex flex-col">
+                            <div className="flex justify-between items-center border-b pb-3">
+                                <h4 className="font-extrabold text-sm text-slate-800">📋 Danh Sách Chờ In ({printQueue.length} loại)</h4>
+                                <button onClick={() => setPrintQueue([])} className="text-xs text-rose-600 font-bold hover:underline">Xóa tất cả</button>
+                            </div>
+
+                            <div className="max-h-72 overflow-y-auto space-y-2 flex-1">
+                                {printQueue.map(item => (
+                                    <div key={item.id} className="p-3 bg-slate-50 rounded-xl border flex justify-between items-center text-xs">
+                                        <div className="min-w-0 flex-1 mr-2">
+                                            <div className="flex items-center space-x-1.5">
+                                                <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded ${item.type === 'PRODUCT' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                                                    {item.type === 'PRODUCT' ? 'SKU' : 'BIN'}
+                                                </span>
+                                                <span className="font-bold text-indigo-600 font-mono">{item.code}</span>
+                                            </div>
+                                            <div className="font-semibold text-slate-800 truncate mt-0.5" title={item.name}>{item.name}</div>
+                                            <div className="text-[10px] text-slate-400 truncate">{item.subInfo}</div>
+                                        </div>
+                                        <div className="flex items-center space-x-1.5 flex-shrink-0">
+                                            <div>
+                                                <label className="block text-[9px] font-bold text-slate-500 mb-0.5 text-center">Số lượng</label>
+                                                <div className="flex items-center space-x-1">
+                                                    <button
+                                                        onClick={() => handleDecrementCopies(item.id)}
+                                                        className="w-6 h-6 bg-white border rounded-md font-bold text-slate-600 hover:bg-slate-100 flex items-center justify-center text-xs shadow-2xs"
+                                                    >
+                                                        -
+                                                    </button>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        value={item.copies}
+                                                        onChange={(e) => handleUpdateCopies(item.id, e.target.value)}
+                                                        className="w-12 px-1 py-1 border rounded-lg text-xs font-bold text-center bg-white"
+                                                    />
+                                                    <button
+                                                        onClick={() => handleIncrementCopies(item.id)}
+                                                        className="w-6 h-6 bg-white border rounded-md font-bold text-slate-600 hover:bg-slate-100 flex items-center justify-center text-xs shadow-2xs"
+                                                    >
+                                                        +
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <button onClick={() => handleRemoveQueueItem(item.id)} className="text-slate-400 hover:text-rose-600 p-1 mt-4" title="Xóa dòng">
+                                                <i data-lucide="trash-2" className="w-4 h-4"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                                {printQueue.length === 0 && (
+                                    <div className="text-center py-12 text-slate-400 text-xs">Chưa có sản phẩm hoặc vị trí nào trong danh sách chờ in.</div>
+                                )}
+                            </div>
+
+                            <div className="pt-2 border-t text-xs font-bold text-slate-700 flex justify-between items-center">
+                                <span>Tổng số tem sẽ in: <span className="text-indigo-600 font-black text-sm">{expandedLabels.length}</span> tem</span>
+                                <button
+                                    onClick={() => {
+                                        if (expandedLabels.length === 0) {
+                                            alert('Danh sách chờ in đang trống!');
+                                            return;
+                                        }
+                                        window.print();
+                                    }}
+                                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow"
+                                >
+                                    In Tem Ngay
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Print Preview Area */}
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+                        <div className="flex justify-between items-center border-b pb-3 print:hidden">
+                            <h4 className="font-extrabold text-sm text-slate-800">👁️ Khung Xem Trước Bản In (Print Preview)</h4>
+                            <span className="text-xs text-slate-500">Định dạng hiển thị theo khổ giấy: <b>{paperSize}</b></span>
+                        </div>
+
+                        {/* Printable Area */}
+                        <div id="printable-labels" className="bg-white p-4">
+                            <div className={`grid gap-4 ${
+                                paperSize === 'THERMAL_SINGLE' ? 'grid-cols-1 max-w-[280px] mx-auto' :
+                                paperSize === 'THERMAL_DOUBLE' ? 'grid-cols-2 max-w-[560px] mx-auto' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
+                            }`}>
+                                {expandedLabels.map((lbl) => (
+                                    <div key={lbl.instanceKey} className="label-card border-2 border-slate-900 rounded-xl p-3 bg-white text-center space-y-2 flex flex-col justify-between shadow-2xs">
+                                        {showAppHeader && (
+                                            <div className="font-extrabold text-[10px] text-indigo-700 uppercase tracking-wider border-b pb-1">
+                                                {appName}
+                                            </div>
+                                        )}
+                                        <div className="py-2 flex justify-center items-center">
+                                            {codeType === 'QR' ? (
+                                                <QRCodeRender value={lbl.type === 'BIN' ? `BIN:${lbl.code}` : lbl.code} size={90} />
+                                            ) : (
+                                                <Barcode1D value={lbl.code} />
+                                            )}
+                                        </div>
+                                        {showName && (
+                                            <div className="space-y-0.5">
+                                                <div className="font-bold text-xs text-slate-900 truncate" title={lbl.name}>{lbl.name}</div>
+                                                <div className="text-[9px] text-slate-500 truncate" title={lbl.subInfo}>{lbl.subInfo}</div>
+                                            </div>
+                                        )}
+                                        {showTextCode && (
+                                            <div className="font-mono font-black text-sm tracking-widest text-slate-900 bg-slate-100 py-1 rounded">
+                                                {lbl.code}
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                                {expandedLabels.length === 0 && (
+                                    <div className="col-span-full text-center py-12 text-slate-400 text-xs">Chưa có tem nào được chọn để xem trước.</div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+        
+                function QRCodeRender({ value, size = 80 }) {
             const ref = useRef(null);
             useEffect(() => {
                 if (ref.current) {
@@ -1300,6 +3054,24 @@
                 }
             }, [value, size]);
             return <div ref={ref} className="inline-block p-1 bg-white rounded"></div>;
+        }
+
+        function Barcode1D({ value }) {
+            const ref = useRef(null);
+            useEffect(() => {
+                if (ref.current && window.JsBarcode) {
+                    try {
+                        window.JsBarcode(ref.current, value, {
+                            format: "CODE128",
+                            width: 1.5,
+                            height: 40,
+                            displayValue: false,
+                            margin: 2
+                        });
+                    } catch (e) {}
+                }
+            }, [value]);
+            return <svg ref={ref} className="mx-auto"></svg>;
         }
 
         // --- SETTINGS VIEW ---
@@ -1733,6 +3505,317 @@
                             </div>
                         </div>
                     )}
+                </div>
+            );
+        }
+
+                function UserManualModal({ onClose, appName }) {
+            const [activeSection, setActiveSection] = useState('settings');
+            const [searchTerm, setSearchTerm] = useState('');
+
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, [activeSection, searchTerm]);
+
+            const sections = [
+                { id: 'settings', title: '1. Cài đặt chung & Đồng bộ', icon: 'settings', desc: 'Đổi tên phần mềm, tài khoản, kết nối Supabase, backup dữ liệu.' },
+                { id: 'products', title: '2. Danh mục Hàng hóa (SKU)', icon: 'package', desc: 'Thêm, sửa, xóa, quản lý định mức tồn kho và loại theo dõi.' },
+                { id: 'operations', title: '3. Nghiệp vụ Nhập & Xuất', icon: 'clipboard-check', desc: 'Kiểm kê kho, quét mã vạch/QR, cân bằng kho tự động.' },
+                { id: 'warehouse', title: '4. Sơ đồ Kho & Vị trí', icon: 'map-pin', desc: 'Quản lý Kho > Khu vực > Kệ > Ô vị trí (Bin), chuyển hàng giữa các ô.' },
+                { id: 'labels', title: '5. In Tem Nhãn Barcode/QR', icon: 'printer', desc: 'Tùy chỉnh mẫu tem, chọn khổ giấy A4 hoặc tem nhiệt, in ấn hàng loạt.' },
+                { id: 'reports', title: '6. Báo cáo NXD & Thẻ kho', icon: 'bar-chart-3', desc: 'Xem số liệu Nhập - Xuất - Tồn, thẻ kho chi tiết, xuất file Excel CSV.' },
+                { id: 'trouble', title: '7. Lưu ý & Xử lý lỗi', icon: 'alert-circle', desc: 'Sử dụng trên điện thoại/máy tính, xử lý lỗi kết nối và lưu dữ liệu.' }
+            ];
+
+            const filteredSections = sections.filter(s =>
+                s.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                s.desc.toLowerCase().includes(searchTerm.toLowerCase())
+            );
+
+            return (
+                <div className="fixed inset-0 bg-slate-900/70 flex items-center justify-center p-3 md:p-6 z-50 print:hidden">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full h-[90vh] flex flex-col overflow-hidden border border-slate-200">
+                        {/* Header */}
+                        <div className="px-6 py-4 bg-slate-900 text-white flex justify-between items-center flex-shrink-0">
+                            <div className="flex items-center space-x-3">
+                                <div className="bg-amber-500 text-slate-950 p-2 rounded-xl font-bold">
+                                    <i data-lucide="book-open" className="w-6 h-6"></i>
+                                </div>
+                                <div>
+                                    <h3 className="font-black text-lg md:text-xl">📖 Hướng Dẫn Sử Dụng Hệ Thống {appName}</h3>
+                                    <p className="text-xs text-slate-400">Tài liệu hướng dẫn nghiệp vụ chi tiết dành cho thủ kho và nhân viên quản lý</p>
+                                </div>
+                            </div>
+                            <button onClick={onClose} className="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition">
+                                <i data-lucide="x" className="w-6 h-6"></i>
+                            </button>
+                        </div>
+
+                        {/* Search & Content Body */}
+                        <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+                            {/* Left Navigation Sidebar */}
+                            <div className="w-full md:w-80 bg-slate-50 border-r border-slate-200 p-4 flex flex-col space-y-3 flex-shrink-0 overflow-y-auto">
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        placeholder="🔍 Tìm nhanh nội dung hướng dẫn..."
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                        className="w-full px-3 py-2.5 pl-9 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    />
+                                    <i data-lucide="search" className="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                                </div>
+
+                                <div className="space-y-1">
+                                    {filteredSections.map(sec => (
+                                        <button
+                                            key={sec.id}
+                                            onClick={() => setActiveSection(sec.id)}
+                                            className={`w-full text-left p-3 rounded-xl transition flex items-start space-x-3 ${activeSection === sec.id ? 'bg-indigo-600 text-white shadow-md' : 'bg-white hover:bg-slate-100 text-slate-800 border border-slate-200/60'}`}
+                                        >
+                                            <i data-lucide={sec.icon} className="w-5 h-5 mt-0.5 flex-shrink-0"></i>
+                                            <div>
+                                                <div className="font-bold text-xs">{sec.title}</div>
+                                                <div className={`text-[10px] mt-0.5 line-clamp-1 ${activeSection === sec.id ? 'text-indigo-100' : 'text-slate-500'}`}>{sec.desc}</div>
+                                            </div>
+                                        </button>
+                                    ))}
+                                    {filteredSections.length === 0 && (
+                                        <div className="text-center py-8 text-xs text-slate-400">Không tìm thấy chủ đề hướng dẫn phù hợp.</div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Right Detailed Content */}
+                            <div className="flex-1 p-6 md:p-8 overflow-y-auto bg-white space-y-6">
+                                {activeSection === 'settings' && (
+                                    <div className="space-y-6">
+                                        <div className="border-b pb-3">
+                                            <h4 className="font-black text-lg text-slate-900 flex items-center">
+                                                <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-lg mr-2 text-sm font-mono">01</span>
+                                                Cài đặt chung & Đồng bộ dữ liệu
+                                            </h4>
+                                            <p className="text-xs text-slate-500 mt-1">Hướng dẫn cấu hình tên phần mềm, quản lý tài khoản nhân viên, mã PIN và kết nối cơ sở dữ liệu Supabase.</p>
+                                        </div>
+
+                                        <div className="space-y-4 text-sm text-slate-700">
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">1</span>
+                                                    Đổi tên phần mềm & Tên người thao tác
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Tại thanh menu bên trái, bấm vào biểu tượng bút chì <b>✏️</b> cạnh tên phần mềm để đổi tên theo ý muốn. Bạn cũng có thể đổi tên nhân viên thao tác trực tiếp tại góc dưới Sidebar hoặc trong tab <b>Cài đặt hệ thống</b>.
+                                                </p>
+                                            </div>
+
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">2</span>
+                                                    Quản lý Nhân sự & Mã PIN xác thực
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Hệ thống hỗ trợ phân quyền 4 cấp độ: <b>ADMIN, MANAGER, STAFF, VIEWER</b>. Khi chuyển sang tài khoản cấp cao (Manager/Admin), hệ thống yêu cầu nhập mã PIN 4 số (Mặc định: <code className="bg-slate-200 px-1.5 py-0.5 rounded font-bold">1234</code>). Quản lý có thể thêm nhân viên mới hoặc khóa tài khoản trong tab Cài đặt.
+                                                </p>
+                                            </div>
+
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">3</span>
+                                                    Kết nối Supabase Cloud & LocalMode
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Phần mềm tự động lưu dữ liệu vào LocalStorage của trình duyệt giúp hoạt động mượt mà ngay cả khi không có Internet. Bạn có thể nhập <b>Supabase URL</b> và <b>Anon Key</b> trong tab Cài đặt để đồng bộ dữ liệu trực tuyến thời gian thực giữa nhiều máy tính.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {activeSection === 'products' && (
+                                    <div className="space-y-6">
+                                        <div className="border-b pb-3">
+                                            <h4 className="font-black text-lg text-slate-900 flex items-center">
+                                                <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-lg mr-2 text-sm font-mono">02</span>
+                                                Danh mục Hàng hóa / Vật tư (SKU)
+                                            </h4>
+                                            <p className="text-xs text-slate-500 mt-1">Quản lý mã hàng hóa, phân loại ngành hàng, đơn vị tính và định mức tồn kho tối thiểu/tối đa.</p>
+                                        </div>
+
+                                        <div className="space-y-4 text-sm text-slate-700">
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">1</span>
+                                                    Thêm mới & Cập nhật SKU
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Vào tab <b>Danh mục Hàng hóa</b> → Bấm nút <b>+ Thêm sản phẩm mới</b>. Nhập mã SKU (viết hoa, không dấu), tên sản phẩm, danh mục, ĐVT (Cái, Hộp, Kg...) và chọn kiểu quản lý (Standard, Serial, Lot/Hạn sử dụng).
+                                                </p>
+                                            </div>
+
+                                            <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 space-y-2">
+                                                <div className="font-bold text-amber-900 flex items-center">
+                                                    💡 Cảnh báo tồn kho tối thiểu (Min Stock)
+                                                </div>
+                                                <p className="text-xs text-amber-800 pl-7">
+                                                    Mỗi SKU được cấu hình ngưỡng Min/Max. Khi tồn kho thực tế xuống thấp hơn ngưỡng Min, hệ thống sẽ tự động đưa sản phẩm đó vào danh sách cảnh báo đỏ ngoài trang <b>Tổng quan</b> để thủ kho kịp thời lên kế hoạch nhập hàng.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {activeSection === 'operations' && (
+                                    <div className="space-y-6">
+                                        <div className="border-b pb-3">
+                                            <h4 className="font-black text-lg text-slate-900 flex items-center">
+                                                <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-lg mr-2 text-sm font-mono">03</span>
+                                                Nghiệp vụ Nhập kho, Xuất kho & Kiểm kê
+                                            </h4>
+                                            <p className="text-xs text-slate-500 mt-1">Quy trình kiểm kê thực tế (Stocktake), quét mã vạch và phê duyệt cân bằng kho tự động.</p>
+                                        </div>
+
+                                        <div className="space-y-4 text-sm text-slate-700">
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">1</span>
+                                                    Tạo phiếu & Quét mã vạch kiểm kê
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Vào tab <b>Kiểm kê Kho</b> → Tạo phiếu mới theo kho. Sử dụng ô quét mã vạch nhanh (nhập mã SKU rồi nhấn "Cộng +1") hoặc nhập trực tiếp số lượng kiểm thực tế vào bảng. Hệ thống tự động tính toán độ chênh lệch.
+                                                </p>
+                                            </div>
+
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">2</span>
+                                                    Quy trình Phê duyệt & Cân bằng kho (Auto-Post)
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Nhân viên kiểm kê bấm <b>Gửi Duyệt</b>. Cấp quản lý (Manager/Admin) kiểm tra biên bản, sau đó bấm <b>Duyệt & Cân bằng kho</b> để hệ thống tự động cập nhật tồn kho mới và ghi sổ thẻ kho.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {activeSection === 'warehouse' && (
+                                    <div className="space-y-6">
+                                        <div className="border-b pb-3">
+                                            <h4 className="font-black text-lg text-slate-900 flex items-center">
+                                                <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-lg mr-2 text-sm font-mono">04</span>
+                                                Sơ đồ Kho & Vị trí Kệ / Ô (Bin)
+                                            </h4>
+                                            <p className="text-xs text-slate-500 mt-1">Quản lý không gian kho vật lý chia theo phân cấp: Kho - Khu vực (Zone) - Kệ (Rack) - Ô vị trí (Bin).</p>
+                                        </div>
+
+                                        <div className="space-y-4 text-sm text-slate-700">
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">1</span>
+                                                    Theo dõi sức chứa & Màu sắc ô vị trí
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Mỗi ô vị trí hiển thị trực quan tỷ lệ chứa hàng: <b>Xám</b> (Trống), <b>Xanh</b> (Đang chứa hàng), <b>Vàng</b> (Sắp đầy &gt;80%), <b>Đỏ</b> (Đã đầy hoặc bị khóa). Bấm vào từng ô để xem chi tiết hàng hóa hoặc chuyển hàng sang ô khác.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {activeSection === 'labels' && (
+                                    <div className="space-y-6">
+                                        <div className="border-b pb-3">
+                                            <h4 className="font-black text-lg text-slate-900 flex items-center">
+                                                <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-lg mr-2 text-sm font-mono">05</span>
+                                                In Tem Nhãn Barcode & QR Code
+                                            </h4>
+                                            <p className="text-xs text-slate-500 mt-1">Studio in tem chuyên nghiệp hỗ trợ cả mã vạch 1D Barcode (Code 128) và mã QR 2D.</p>
+                                        </div>
+
+                                        <div className="space-y-4 text-sm text-slate-700">
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">1</span>
+                                                    Các bước in tem hàng loạt
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    1. Vào tab <b>In Tem Barcode / QR</b>.<br/>
+                                                    2. Chọn loại mã (QR Code hoặc Barcode) và khổ giấy (A4 chia lưới hoặc giấy in nhiệt 50x30mm).<br/>
+                                                    3. Chọn sản phẩm hoặc ô vị trí kho đưa vào danh sách chờ in, điều chỉnh số lượng bản in.<br/>
+                                                    4. Bấm <b>In Tem Ngay</b> để gửi lệnh in trực tiếp ra máy in.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {activeSection === 'reports' && (
+                                    <div className="space-y-6">
+                                        <div className="border-b pb-3">
+                                            <h4 className="font-black text-lg text-slate-900 flex items-center">
+                                                <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-lg mr-2 text-sm font-mono">06</span>
+                                                Báo cáo Nhập - Xuất - Tồn & Thẻ kho
+                                            </h4>
+                                            <p className="text-xs text-slate-500 mt-1">Tra cứu biến động số lượng hàng hóa theo khoảng thời gian và xuất file Excel (CSV).</p>
+                                        </div>
+
+                                        <div className="space-y-4 text-sm text-slate-700">
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    <span className="bg-indigo-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-xs mr-2">1</span>
+                                                    Xem thẻ kho chi tiết & Xuất Excel
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Tại tab <b>Báo cáo NXD & Thẻ kho</b>, bạn có thể lọc theo ngày (Hôm nay, 7 ngày qua, Tháng này) hoặc theo kho cụ thể. Bấm nút <b>Xem Thẻ kho</b> ở từng dòng SKU để xem lịch sử từng phiếu nhập/xuất biến động và bấm <b>Xuất Excel (CSV)</b> để lưu file về máy.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {activeSection === 'trouble' && (
+                                    <div className="space-y-6">
+                                        <div className="border-b pb-3">
+                                            <h4 className="font-black text-lg text-slate-900 flex items-center">
+                                                <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-lg mr-2 text-sm font-mono">07</span>
+                                                Lưu ý sử dụng & Xử lý lỗi thường gặp
+                                            </h4>
+                                            <p className="text-xs text-slate-500 mt-1">Hướng dẫn tối ưu trải nghiệm trên máy tính/điện thoại và cách khắc phục sự cố.</p>
+                                        </div>
+
+                                        <div className="space-y-4 text-sm text-slate-700">
+                                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                                                <div className="font-bold text-indigo-900 flex items-center">
+                                                    📱 Sử dụng trên thiết bị di động (Smartphone/Tablet)
+                                                </div>
+                                                <p className="text-xs text-slate-600 pl-7">
+                                                    Phần mềm thiết kế Responsive hoàn hảo trên điện thoại. Bạn có thể sử dụng thanh điều hướng dưới cùng để chuyển nhanh giữa Tổng quan, Kiểm kê, Quét mã vạch và Cài đặt.
+                                                </p>
+                                            </div>
+
+                                            <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 space-y-2">
+                                                <div className="font-bold text-amber-900 flex items-center">
+                                                    ⚠️ Khắc phục lỗi mất dữ liệu khi đổi trình duyệt
+                                                </div>
+                                                <p className="text-xs text-amber-800 pl-7">
+                                                    Dữ liệu lưu trữ mặc định trong bộ nhớ LocalStorage của trình duyệt đang mở. Để phòng tránh mất dữ liệu khi đổi máy hoặc xóa cache, hãy thường xuyên vào tab <b>Cài đặt hệ thống</b> bấm <b>Tải xuống File Backup (.json)</b> để lưu trữ dự phòng an toàn.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="px-6 py-4 bg-slate-100 border-t border-slate-200 flex justify-between items-center flex-shrink-0">
+                            <span className="text-xs text-slate-500">💡 Mẹo: Bạn có thể mở hướng dẫn bất cứ lúc nào từ thanh Menu bên trái mà không làm mất trang đang thao tác.</span>
+                            <button onClick={onClose} className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow">
+                                Đã hiểu & Đóng hướng dẫn
+                            </button>
+                        </div>
+                    </div>
                 </div>
             );
         }
