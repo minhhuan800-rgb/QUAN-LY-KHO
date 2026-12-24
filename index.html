@@ -4013,42 +4013,122 @@
             );
         }
 
-        function BarcodeScannerModal({ onClose, onScanSuccess }) {
-            const [manualCode, setManualCode] = useState('');
+       function BarcodeScannerModal({ onClose, onScanSuccess }) {
+  const [manualCode, setManualCode] = React.useState('');
+  const [cameraError, setCameraError] = React.useState('');
+  const scannerRef = React.useRef(null);
 
-            return (
-                <div className="fixed inset-0 bg-slate-900/80 flex items-center justify-center p-4 z-50">
-                    <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
-                        <div className="flex justify-between items-center border-b pb-3">
-                            <h3 className="font-bold text-lg text-slate-800">📷 Quét Mã Barcode / QR Vị Trí</h3>
-                            <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><i data-lucide="x" className="w-6 h-6"></i></button>
-                        </div>
-                        <p className="text-xs text-slate-600">Sử dụng máy quét hoặc nhập mã vị trí/barcode thủ công (VD: <b>BIN:A1-01-01</b> hoặc <b>A1-01-01</b>):</p>
-                        <form onSubmit={(e) => {
-                            e.preventDefault();
-                            if (manualCode.trim()) {
-                                onScanSuccess(manualCode.trim());
-                            }
-                        }} className="space-y-4">
-                            <input
-                                type="text"
-                                placeholder="Nhập mã ô vị trí hoặc SKU..."
-                                value={manualCode}
-                                onChange={(e) => setManualCode(e.target.value)}
-                                className="w-full px-4 py-3 border rounded-xl text-sm font-bold uppercase font-mono focus:ring-2 focus:ring-indigo-500"
-                                autoFocus
-                            />
-                            <div className="flex justify-end space-x-3 pt-2">
-                                <button type="button" onClick={onClose} className="px-4 py-2 border rounded-xl text-xs font-semibold">Hủy</button>
-                                <button type="submit" className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow">Xác Nhận Quét</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            );
+  React.useEffect(() => {
+    let isMounted = true;
+    const html5QrCode = new Html5Qrcode("qr-reader-box");
+    scannerRef.current = html5QrCode;
+
+    const config = {
+      fps: 10,
+      qrbox: { width: 240, height: 160 }
+    };
+
+    html5QrCode.start(
+      { facingMode: "environment" },
+      config,
+      (decodedText) => {
+        if (isMounted) {
+          html5QrCode.stop().then(() => {
+            onScanSuccess(decodedText.trim());
+          }).catch(() => {
+            onScanSuccess(decodedText.trim());
+          });
         }
+      },
+      (errorMessage) => {
+        // Bỏ qua lỗi khi chưa đưa mã vào khung
+      }
+    ).catch((err) => {
+      if (isMounted) {
+        setCameraError("Không mở được camera: " + err);
+      }
+    });
 
-        ReactDOM.render(<App />, document.getElementById('root'));
+    return () => {
+      isMounted = false;
+      if (scannerRef.current && scannerRef.current.isScanning) {
+        scannerRef.current.stop().catch(() => {});
+      }
+    };
+  }, []);
+
+  const handleClose = () => {
+    if (scannerRef.current && scannerRef.current.isScanning) {
+      scannerRef.current.stop().finally(() => onClose());
+    } else {
+      onClose();
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-slate-900/80 flex items-center justify-center p-4 z-50">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div className="flex justify-between items-center border-b pb-3">
+          <h3 className="font-bold text-lg text-slate-800">Quét Mã Barcode / QR Vị Trí</h3>
+          <button onClick={handleClose} className="text-slate-400 hover:text-slate-600">
+            <i data-lucide="x" className="w-6 h-6"></i>
+          </button>
+        </div>
+
+        {/* Khung hiển thị Camera điện thoại */}
+        <div className="w-full overflow-hidden rounded-xl bg-black">
+          <div id="qr-reader-box" className="w-full"></div>
+        </div>
+
+        {cameraError && (
+          <p className="text-xs text-red-600 bg-red-50 p-2 rounded-lg">
+            {cameraError}
+          </p>
+        )}
+
+        <p className="text-xs text-slate-600">
+          Đưa mã vạch/QR vào khung camera hoặc nhập thủ công (VD: <b>BIN:A1-01-01</b>):
+        </p>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (manualCode.trim()) {
+              if (scannerRef.current && scannerRef.current.isScanning) {
+                scannerRef.current.stop().finally(() => onScanSuccess(manualCode.trim()));
+              } else {
+                onScanSuccess(manualCode.trim());
+              }
+            }
+          }}
+          className="space-y-4"
+        >
+          <input
+            type="text"
+            placeholder="Nhập mã ô vị trí hoặc SKU..."
+            value={manualCode}onChange={(e) => setManualCode(e.target.value)}
+            className="w-full px-4 py-3 border rounded-xl text-sm font-bold uppercase font-mono focus:ring-2 focus:ring-indigo-500"
+          />
+          <div className="flex justify-end space-x-3 pt-2">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="px-4 py-2 border rounded-xl text-xs font-semibold"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow"
+            >
+              Xác Nhận Nhập Tay
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
     </script>
 </body>
 </html>
