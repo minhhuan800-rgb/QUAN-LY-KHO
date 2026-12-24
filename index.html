@@ -281,54 +281,106 @@
             };
 
             const fetchLiveData = async (client) => {
+                if (!client) return;
                 setIsLoadingData(true);
                 try {
-                    const { data: prodData } = await client.from('products').select('*');
-                    if (prodData && prodData.length > 0) {
-                        setProducts(prodData.map(p => ({
+                    // 1. Products
+                    const { data: prodData, error: prodErr } = await client.from('products').select('*');
+                    if (!prodErr && prodData && prodData.length > 0) {
+                        const mappedProducts = prodData.map(p => ({
                             id: p.id,
                             sku: p.sku,
                             name: p.name,
                             category: p.category || 'Chung',
-                            trackingType: p.tracking_type || 'STANDARD',
-                            baseUom: p.base_uom || 'Cái',
+                            trackingType: p.tracking_type || p.trackingType || 'STANDARD',
+                            baseUom: p.base_uom || p.baseUom || 'Cái',
                             minStock: p.min_stock !== null && p.min_stock !== undefined ? p.min_stock : systemRules.defaultMinStock,
                             maxStock: p.max_stock !== null && p.max_stock !== undefined ? p.max_stock : 100,
                             onHand: p.on_hand !== null && p.on_hand !== undefined ? p.on_hand : 0,
-                            expiryDate: p.expiry_date || ''
-                        })));
+                            expiryDate: p.expiry_date || p.expiryDate || ''
+                        }));
+                        setProducts(mappedProducts);
+                        localStorage.setItem('WMS_PRODUCTS', JSON.stringify(mappedProducts));
                     }
 
-                    const { data: whData } = await client.from('warehouses').select(`
-                        id, code, name,
-                        zones (
+                    // 2. Warehouses
+                    let whList = [];
+                    try {
+                        const { data: whData, error: whErr } = await client.from('warehouses').select(`
                             id, code, name,
-                            racks (
+                            zones (
                                 id, code, name,
-                                bins ( id, code, barcode, max_capacity, is_locked )
+                                racks (
+                                    id, code, name,
+                                    bins ( id, code, barcode, max_capacity, is_locked )
+                                )
                             )
-                        )
-                    `);
-                    if (whData && whData.length > 0) {
-                        const normalizedWh = whData.map(w => ({
-                            ...w,
-                            zones: (w.zones || []).map(z => ({
-                                ...z,
-                                racks: (z.racks || []).map(r => ({
-                                    ...r,
-                                    bins: (r.bins || []).map(b => ({
-                                        ...b,
-                                        maxCapacity: b.max_capacity || 50,
-                                        isLocked: b.is_locked || false,
-                                        items: []
+                        `);
+                        if (!whErr && whData && whData.length > 0) {
+                            whList = whData.map(w => ({
+                                ...w,
+                                zones: (w.zones || []).map(z => ({
+                                    ...z,
+                                    racks: (z.racks || []).map(r => ({
+                                        ...r,
+                                        bins: (r.bins || []).map(b => ({
+                                            ...b,
+                                            maxCapacity: b.max_capacity || 50,
+                                            isLocked: b.is_locked || false,
+                                            items: []
+                                        }))
                                     }))
                                 }))
-                            }))
-                        }));
-                        setWarehouses(normalizedWh);
+                            }));
+                        } else {
+                            const { data: whFlat, error: whFlatErr } = await client.from('warehouses').select('*');
+                            if (!whFlatErr && whFlat && whFlat.length > 0) {
+                                whList = whFlat.map(w => ({
+                                    id: w.id || 'wh-' + Math.random(),
+                                    code: w.code,
+                                    name: w.name,
+                                    zones: w.zones || []
+                                }));
+                            }
+                        }
+                    } catch (e) {
+                        const { data: whFlat } = await client.from('warehouses').select('*');
+                        if (whFlat && whFlat.length > 0) {
+                            whList = whFlat.map(w => ({
+                                id: w.id || 'wh-' + Math.random(),
+                                code: w.code,
+                                name: w.name,
+                                zones: w.zones || []
+                            }));
+                        }
                     }
+                    if (whList.length > 0) {
+                        setWarehouses(whList);
+                        localStorage.setItem('WMS_WAREHOUSES', JSON.stringify(whList));
+                    }
+
+                    // 3. Stocktakes
+                    const { data: stData, error: stErr } = await client.from('stocktakes').select('*');
+                    if (!stErr && stData && stData.length > 0) {
+                        const mappedSt = stData.map(s => ({
+                            id: s.id,
+                            code: s.code,
+                            warehouseId: s.warehouse_id || s.warehouseId || 'wh-1',
+                            warehouseName: s.warehouse_name || s.warehouseName || 'Kho Tổng',
+                            status: s.status || 'DRAFT',
+                            createdAt: s.created_at || s.createdAt || '',
+                            createdBy: s.created_by || s.createdBy || '',
+                            note: s.note || '',
+                            items: s.items || []
+                        }));
+                        setStocktakes(mappedSt);
+                        localStorage.setItem('WMS_STOCKTAKES', JSON.stringify(mappedSt));
+                    }
+
+                    alert('Tải thành công dữ liệu mới nhất từ cả 3 bảng trên Supabase về máy & LocalStorage!');
                 } catch (err) {
                     console.error('Fetch live data error:', err);
+                    alert('Lỗi tải dữ liệu từ Supabase: ' + err.message);
                 } finally {
                     setIsLoadingData(false);
                 }
@@ -646,6 +698,8 @@
                                     setLedgers={setLedgers}
                                     ledgers={ledgers}
                                     currentUser={currentUser}
+                                    supabaseClient={supabaseClient}
+                                    connectionStatus={connectionStatus}
                                 />
                             )}
                             {currentTab === 'stocktake' && (
@@ -692,6 +746,8 @@
                                     ledgers={ledgers} setLedgers={setLedgers}
                                     currentUser={currentUser}
                                     setCurrentUser={setCurrentUser}
+                                    supabaseClient={supabaseClient}
+                                    fetchLiveData={fetchLiveData}
                                 />
                             )}
                         </main>
@@ -1052,7 +1108,7 @@
         }
 
         // --- WAREHOUSE LOCATION MAP VIEW ---
-        function WarehouseView({ warehouses, setWarehouses, products, onSelectBin, hasPermission, setLedgers, ledgers, currentUser }) {
+        function WarehouseView({ warehouses, setWarehouses, products, onSelectBin, hasPermission, setLedgers, ledgers, currentUser, supabaseClient, connectionStatus }) {
             const [searchTerm, setSearchTerm] = useState('');
             const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -1130,7 +1186,7 @@
                 });
             };
 
-            const handleWarehouseSubmit = (e) => {
+            const handleWarehouseSubmit = async (e) => {
                 e.preventDefault();
                 const { actionType, whId, zoneId, rackId, binId, code, name, maxCapacity } = modalState;
                 let updated = JSON.parse(JSON.stringify(warehouses));
@@ -1222,6 +1278,18 @@
                 }
 
                 setWarehouses(updated);
+                if (supabaseClient && connectionStatus === 'CONNECTED') {
+                    try {
+                        const whPayload = updated.map(w => ({
+                            code: w.code,
+                            name: w.name,
+                            ...(w.id && !w.id.startsWith('wh-') ? { id: w.id } : {})
+                        }));
+                        await supabaseClient.from('warehouses').upsert(whPayload, { onConflict: 'code' });
+                    } catch (err) {
+                        console.error('Supabase warehouse sync error:', err);
+                    }
+                }
                 setModalState({ isOpen: false, actionType: '', title: '', code: '', name: '', maxCapacity: 50 });
                 alert('Thực hiện thao tác thành công!');
             };
@@ -1752,7 +1820,7 @@
                 return matchesCode && matchesWh && matchesStatus;
             });
 
-            const handleCreateStocktake = (e) => {
+            const handleCreateStocktake = async (e) => {
                 e.preventDefault();
                 const targetWh = warehouses.find(w => w.id === newWhId) || warehouses[0];
                 const dateCode = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -1785,6 +1853,22 @@
                 setIsCreating(false);
                 setSelectedStocktake(newDoc);
                 setNewNote('');
+                if (supabaseClient && connectionStatus === 'CONNECTED') {
+                    try {
+                        await supabaseClient.from('stocktakes').upsert({
+                            code: newDoc.code,
+                            warehouse_id: newDoc.warehouseId,
+                            warehouse_name: newDoc.warehouseName,
+                            status: newDoc.status,
+                            created_at: newDoc.createdAt,
+                            created_by: newDoc.createdBy,
+                            note: newDoc.note,
+                            items: newDoc.items
+                        }, { onConflict: 'code' });
+                    } catch (err) {
+                        console.error('Supabase stocktake create error:', err);
+                    }
+                }
                 alert('Đã khởi tạo phiếu kiểm kê (Nháp) thành công!');
             };
 
@@ -1834,14 +1918,30 @@
 
             const handleSaveDraft = () => alert('Đã lưu nháp tiến độ kiểm kê thành công!');
 
-            const handleSubmitForApproval = () => {
+            const handleSubmitForApproval = async () => {
                 const updatedSt = { ...selectedStocktake, status: 'PENDING_APPROVAL' };
                 setSelectedStocktake(updatedSt);
                 setStocktakes(stocktakes.map(s => s.id === updatedSt.id ? updatedSt : s));
+                if (supabaseClient && connectionStatus === 'CONNECTED') {
+                    try {
+                        await supabaseClient.from('stocktakes').upsert({
+                            code: updatedSt.code,
+                            warehouse_id: updatedSt.warehouseId,
+                            warehouse_name: updatedSt.warehouseName,
+                            status: updatedSt.status,
+                            created_at: updatedSt.createdAt,
+                            created_by: updatedSt.createdBy,
+                            note: updatedSt.note,
+                            items: updatedSt.items
+                        }, { onConflict: 'code' });
+                    } catch (err) {
+                        console.error('Supabase stocktake update error:', err);
+                    }
+                }
                 alert('Đã gửi phiếu kiểm kê sang trạng thái "Chờ duyệt"!');
             };
 
-            const handleApproveAndPost = () => {
+            const handleApproveAndPost = async () => {
                 if (currentUser.role !== 'MANAGER' && currentUser.role !== 'ADMIN') {
                     alert('Chức năng duyệt cân bằng kho yêu cầu quyền MANAGER hoặc ADMIN!');
                     return;
@@ -1878,6 +1978,22 @@
                 const updatedSt = { ...selectedStocktake, status: 'APPROVED_POSTED' };
                 setSelectedStocktake(updatedSt);
                 setStocktakes(stocktakes.map(s => s.id === updatedSt.id ? updatedSt : s));
+                if (supabaseClient && connectionStatus === 'CONNECTED') {
+                    try {
+                        await supabaseClient.from('stocktakes').upsert({
+                            code: updatedSt.code,
+                            warehouse_id: updatedSt.warehouseId,
+                            warehouse_name: updatedSt.warehouseName,
+                            status: updatedSt.status,
+                            created_at: updatedSt.createdAt,
+                            created_by: updatedSt.createdBy,
+                            note: updatedSt.note,
+                            items: updatedSt.items
+                        }, { onConflict: 'code' });
+                    } catch (err) {
+                        console.error('Supabase stocktake update error:', err);
+                    }
+                }
 
                 alert('Đã duyệt cân bằng kho và cập nhật thẻ kho thành công!');
             };
@@ -3098,12 +3214,81 @@
                 }
             };
 
-            const handleSyncNow = () => {
+            const handleSyncNow = async () => {
+                if (connectionStatus !== 'CONNECTED' || !supabaseClient) {
+                    alert('Lỗi: Chưa kết nối Supabase! Vui lòng bấm "Kiểm tra kết nối (Test Ping)" trước khi đồng bộ.');
+                    return;
+                }
                 setIsSyncing(true);
-                setTimeout(() => {
+                try {
+                    // 1. Upsert products
+                    const productsToUpsert = products.map(p => {
+                        const item = {
+                            sku: p.sku,
+                            name: p.name,
+                            category: p.category || 'Chung',
+                            tracking_type: p.trackingType || 'STANDARD',
+                            base_uom: p.baseUom || 'Cái',
+                            min_stock: p.minStock !== undefined ? p.minStock : systemRules.defaultMinStock,
+                            max_stock: p.maxStock !== undefined ? p.maxStock : 100,
+                            on_hand: p.onHand !== undefined ? p.onHand : 0,
+                            expiry_date: p.expiryDate || null
+                        };
+                        if (p.id && !p.id.startsWith('p-')) {
+                            item.id = p.id;
+                        }
+                        return item;
+                    });
+                    const { error: prodErr } = await supabaseClient
+                        .from('products')
+                        .upsert(productsToUpsert, { onConflict: 'sku' });
+                    if (prodErr) throw new Error('Bảng products: ' + prodErr.message);
+
+                    // 2. Upsert warehouses
+                    const whToUpsert = warehouses.map(w => {
+                        const item = {
+                            code: w.code,
+                            name: w.name
+                        };
+                        if (w.id && !w.id.startsWith('wh-')) {
+                            item.id = w.id;
+                        }
+                        return item;
+                    });
+                    const { error: whErr } = await supabaseClient
+                        .from('warehouses')
+                        .upsert(whToUpsert, { onConflict: 'code' });
+                    if (whErr) throw new Error('Bảng warehouses: ' + whErr.message);
+
+                    // 3. Upsert stocktakes
+                    const stToUpsert = stocktakes.map(s => {
+                        const item = {
+                            code: s.code,
+                            warehouse_id: s.warehouseId,
+                            warehouse_name: s.warehouseName,
+                            status: s.status || 'DRAFT',
+                            created_at: s.createdAt,
+                            created_by: s.createdBy,
+                            note: s.note || '',
+                            items: s.items || []
+                        };
+                        if (s.id && !s.id.startsWith('st-')) {
+                            item.id = s.id;
+                        }
+                        return item;
+                    });
+                    const { error: stErr } = await supabaseClient
+                        .from('stocktakes')
+                        .upsert(stToUpsert, { onConflict: 'code' });
+                    if (stErr) throw new Error('Bảng stocktakes: ' + stErr.message);
+
+                    alert('Đẩy đồng bộ toàn bộ dữ liệu (Products, Warehouses, Stocktakes) lên Supabase thành công!');
+                } catch (err) {
+                    console.error('Sync error:', err);
+                    alert('Lỗi đồng bộ Supabase: ' + err.message);
+                } finally {
                     setIsSyncing(false);
-                    alert('Đồng bộ toàn bộ dữ liệu lên Cloud (Supabase) thành công!');
-                }, 1200);
+                }
             };
 
             const handleBackupJson = () => {
@@ -3256,6 +3441,14 @@
                                 >
                                     <i data-lucide="cloud-upload" className="w-4 h-4"></i>
                                     <span>{isSyncing ? 'Đang đồng bộ...' : 'Đẩy đồng bộ dữ liệu lên Cloud (Sync Now)'}</span>
+                                </button>
+                                <button
+                                    onClick={() => fetchLiveData(supabaseClient)}
+                                    disabled={connectionStatus !== 'CONNECTED'}
+                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white rounded-xl text-xs font-bold shadow flex items-center space-x-1.5 transition"
+                                >
+                                    <i data-lucide="cloud-download" className="w-4 h-4"></i>
+                                    <span>Tải dữ liệu từ Cloud về máy</span>
                                 </button>
                             </div>
                         </div>
