@@ -280,7 +280,7 @@
                 }
             };
 
-            const fetchLiveData = async (client) => {
+            const fetchLiveData = async (client, latestWarehouses) => {
                 if (!client) return;
                 setIsLoadingData(true);
                 try {
@@ -303,7 +303,9 @@
                         localStorage.setItem('WMS_PRODUCTS', JSON.stringify(mappedProducts));
                     }
 
-                    // 2. Warehouses
+                    // 2. Warehouses (giữ lại tồn theo ô vị trí đang có trên máy vì Supabase chưa lưu chi tiết ô)
+                    const preservedBinItems = {};
+                    (latestWarehouses || warehousesRef.current || []).forEach(w => (w.zones || []).forEach(z => (z.racks || []).forEach(r => (r.bins || []).forEach(b => { preservedBinItems[b.id] = b.items || []; }))));
                     let whList = [];
                     try {
                         const { data: whData, error: whErr } = await client.from('warehouses').select(`
@@ -327,7 +329,7 @@
                                             ...b,
                                             maxCapacity: b.max_capacity || 50,
                                             isLocked: b.is_locked || false,
-                                            items: []
+                                            items: preservedBinItems[b.id] || []
                                         }))
                                     }))
                                 }))
@@ -410,6 +412,9 @@
             const [warehouses, setWarehouses] = useState(
                 JSON.parse(localStorage.getItem('WMS_WAREHOUSES')) || FALLBACK_WAREHOUSES
             );
+            const warehousesRef = useRef(warehouses);
+            warehousesRef.current = warehouses;
+
             const [stocktakes, setStocktakes] = useState(
                 JSON.parse(localStorage.getItem('WMS_STOCKTAKES')) || FALLBACK_STOCKTAKE
             );
@@ -535,37 +540,157 @@
             };
 
             const handleSaveProduct = async (productData, isEditing, editingId) => {
+                const openingQty = Number(productData.openingQty) > 0 ? Number(productData.openingQty) : 0;
+                const openingWhId = productData.openingWhId || '';
+                const hasOpening = openingQty > 0;
+                const { openingQty: _unusedQty, openingWhId: _unusedWh, ...cleanData } = productData;
+
                 const sanitizedData = {
-                    sku: productData.sku ? productData.sku.trim() : '',
-                    name: productData.name ? productData.name.trim() : '',
-                    category: productData.category ? productData.category.trim() : 'Chung',
-                    tracking_type: productData.trackingType || 'STANDARD',
-                    base_uom: productData.baseUom || 'Cái',
-                    min_stock: productData.minStock !== '' && productData.minStock != null ? Number(productData.minStock) : systemRules.defaultMinStock,
-                    max_stock: productData.maxStock !== '' && productData.maxStock != null ? Number(productData.maxStock) : 100,
-                    expiry_date: productData.expiryDate && productData.expiryDate.trim() !== '' ? productData.expiryDate : null
+                    sku: cleanData.sku ? cleanData.sku.trim() : '',
+                    name: cleanData.name ? cleanData.name.trim() : '',
+                    category: cleanData.category ? cleanData.category.trim() : 'Chung',
+                    tracking_type: cleanData.trackingType || 'STANDARD',
+                    base_uom: cleanData.baseUom || 'Cái',
+                    min_stock: cleanData.minStock !== '' && cleanData.minStock != null ? Number(cleanData.minStock) : systemRules.defaultMinStock,
+                    max_stock: cleanData.maxStock !== '' && cleanData.maxStock != null ? Number(cleanData.maxStock) : 100,
+                    expiry_date: cleanData.expiryDate && cleanData.expiryDate.trim() !== '' ? cleanData.expiryDate : null
                 };
 
+                // 1. Xác định kho và ô vị trí nhận số lượng đầu kỳ (ưu tiên ô đang mở, không khóa)
+                let targetWh = null;
+                let targetBin = null;
+                if (hasOpening) {
+                    targetWh = warehouses.find(w => w.id === openingWhId) || null;
+                    if (!targetWh) {
+                        alert('Vui lòng chọn kho lưu trữ cho số lượng ban đầu!');
+                        return;
+                    }
+                    const allBins = [];
+                    (targetWh.zones || []).forEach(z => (z.racks || []).forEach(r => (r.bins || []).forEach(b => allBins.push({ zoneId: z.id, rackId: r.id, bin: b }))));
+                    targetBin = allBins.find(x => !x.bin.isLocked) || null;
+                    if (!targetBin) {
+                        alert(`Kho "${targetWh.name}" chưa có ô vị trí nào đang mở. Hãy tạo ô vị trí trong tab Sơ đồ Kho trước khi nhập số lượng ban đầu!`);
+                        return;
+                    }
+                }
+
+                // 2. Tồn kho mới = tồn hiện có + số lượng ban đầu
+                const existingProduct = isEditing ? products.find(p => p.id === editingId) : null;
+                const baseOnHand = Number(existingProduct?.onHand) || 0;
+                const newOnHand = baseOnHand + openingQty;
+
+                // 3. Chuẩn bị tồn theo ô vị trí + bản ghi thẻ kho (phiếu nhập đầu kỳ)
+                let updatedWarehouses = warehouses;
+                let binQtyAfter = 0;
+                let newLedger = null;
+                if (hasOpening) {
+                    const itemInfo = {
+                        sku: sanitizedData.sku,
+                        name: sanitizedData.name,
+                        category: sanitizedData.category,
+                        baseUom: sanitizedData.base_uom
+                    };
+                    updatedWarehouses = warehouses.map(w => {
+                        if (w.id !== targetWh.id) return w;
+                        return {
+                            ...w,
+                            zones: (w.zones || []).map(z => ({
+                                ...z,
+                                racks: (z.racks || []).map(r => ({
+                                    ...r,
+                                    bins: (r.bins || []).map(b => {
+                                        if (b.id !== targetBin.bin.id) return b;
+                                        const items = [...(b.items || [])];
+                                        const idx = items.findIndex(it => it.sku === itemInfo.sku);
+                                        if (idx >= 0) {
+                                            items[idx] = { ...items[idx], qty: (Number(items[idx].qty) || 0) + openingQty };
+                                        } else {
+                                            items.push({ ...itemInfo, qty: openingQty });
+                                        }
+                                        binQtyAfter = items.find(it => it.sku === itemInfo.sku).qty;
+                                        return { ...b, items };
+                                    })
+                                }))
+                            }))
+                        };
+                    });
+
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                    newLedger = {
+                        id: 'ldg-' + Date.now() + Math.random().toString(36).substr(2, 4),
+                        timestamp: stamp,
+                        docCode: `PN-DK-${stamp.slice(0, 10).replace(/-/g, '')}-${sanitizedData.sku}`,
+                        type: 'NHAP_KHO',
+                        sku: sanitizedData.sku,
+                        productName: sanitizedData.name,
+                        warehouseName: targetWh.name,
+                        warehouseId: targetWh.id,
+                        change: openingQty,
+                        balanceAfter: newOnHand,
+                        actor: currentUser.name
+                    };
+                }
+
+                // 4. Lưu: Supabase (nếu đang kết nối) hoặc LocalStorage
                 if (supabaseClient && connectionStatus === 'CONNECTED') {
                     try {
                         if (isEditing) {
-                            const { error } = await supabaseClient.from('products').update(sanitizedData).eq('id', editingId);
+                            const updatePayload = hasOpening ? { ...sanitizedData, on_hand: newOnHand } : sanitizedData;
+                            const { error } = await supabaseClient.from('products').update(updatePayload).eq('id', editingId);
                             if (error) throw error;
                         } else {
-                            sanitizedData.on_hand = 0;
-                            const { error } = await supabaseClient.from('products').insert([sanitizedData]);
+                            const { error } = await supabaseClient.from('products').insert([{ ...sanitizedData, on_hand: newOnHand }]);
                             if (error) throw error;
                         }
-                        await fetchLiveData(supabaseClient);
-                        alert('Đã lưu sản phẩm thành công lên Supabase!');
+
+                        const syncIssues = [];
+                        if (hasOpening) {
+                            const { error: ledErr } = await supabaseClient.from('stock_ledgers').upsert([{
+                                id: newLedger.id,
+                                timestamp: newLedger.timestamp,
+                                doc_code: newLedger.docCode,
+                                type: newLedger.type,
+                                sku: newLedger.sku,
+                                product_name: newLedger.productName,
+                                warehouse_id: newLedger.warehouseId,
+                                warehouse_name: newLedger.warehouseName,
+                                change: newLedger.change,
+                                balance_after: newLedger.balanceAfter,
+                                actor: newLedger.actor
+                            }], { onConflict: 'id' });
+                            if (ledErr) syncIssues.push('thẻ kho (bảng stock_ledgers)');
+
+                            const { error: binErr } = await supabaseClient.from('bin_stock').upsert([{
+                                bin_id: targetBin.bin.id,
+                                sku: sanitizedData.sku,
+                                warehouse_id: targetWh.id,
+                                qty: binQtyAfter,
+                                updated_at: new Date().toISOString()
+                            }], { onConflict: 'bin_id,sku' });
+                            if (binErr) syncIssues.push('tồn theo ô vị trí (bảng bin_stock)');
+
+                            setLedgers([newLedger, ...ledgers]);
+                            setWarehouses(updatedWarehouses);
+                        }
+
+                        await fetchLiveData(supabaseClient, updatedWarehouses);
+                        alert(syncIssues.length === 0
+                            ? 'Đã lưu sản phẩm thành công lên Supabase!'
+                            : 'Đã lưu sản phẩm lên Supabase, nhưng chưa đồng bộ được: ' + syncIssues.join(', ') + '. Hãy kiểm tra bảng tương ứng đã được tạo trên Supabase chưa.');
                     } catch (err) {
                         alert('Lỗi lưu Supabase: ' + err.message);
                     }
                 } else {
                     if (isEditing) {
-                        setProducts(products.map(p => p.id === editingId ? { ...p, ...productData } : p));
+                        setProducts(products.map(p => p.id === editingId ? { ...p, ...cleanData, onHand: newOnHand } : p));
                     } else {
-                        setProducts([{ id: 'p-' + Date.now(), ...productData, onHand: 0 }, ...products]);
+                        setProducts([{ id: 'p-' + Date.now(), ...cleanData, onHand: newOnHand }, ...products]);
+                    }
+                    if (hasOpening) {
+                        setWarehouses(updatedWarehouses);
+                        setLedgers([newLedger, ...ledgers]);
                     }
                     alert('Đã lưu sản phẩm thành công (Chế độ Local)!');
                 }
@@ -687,7 +812,7 @@
 
                         <main className="flex-1 overflow-y-auto p-4 md:p-8 pb-20 md:pb-8 print:p-0 print:overflow-visible">
                             {currentTab === 'dashboard' && <DashboardView products={products} warehouses={warehouses} appName={appName} systemRules={systemRules} />}
-                            {currentTab === 'products' && <ProductView products={products} onSaveProduct={handleSaveProduct} onDeleteProduct={handleDeleteProduct} systemRules={systemRules} />}
+                            {currentTab === 'products' && <ProductView products={products} warehouses={warehouses} onSaveProduct={handleSaveProduct} onDeleteProduct={handleDeleteProduct} systemRules={systemRules} />}
                             {currentTab === 'warehouse' && (
                                 <WarehouseView
                                     warehouses={warehouses}
@@ -960,16 +1085,16 @@
         }
 
         // --- PRODUCT VIEW WITH HORIZONTAL SCROLL & STICKY ACTIONS ---
-        function ProductView({ products, onSaveProduct, onDeleteProduct, systemRules }) {
+        function ProductView({ products, warehouses, onSaveProduct, onDeleteProduct, systemRules }) {
             const [isModalOpen, setIsModalOpen] = useState(false);
             const [isEditing, setIsEditing] = useState(false);
             const [editId, setEditId] = useState(null);
             const [formData, setFormData] = useState({
-                sku: '', name: '', category: 'Thiết bị Điện tử', trackingType: 'STANDARD', baseUom: 'Cái', minStock: systemRules.defaultMinStock, maxStock: 100, expiryDate: ''
+                sku: '', name: '', category: 'Thiết bị Điện tử', trackingType: 'STANDARD', baseUom: 'Cái', minStock: systemRules.defaultMinStock, maxStock: 100, expiryDate: '', openingQty: 0, openingWhId: ''
             });
 
             const handleOpenAdd = () => {
-                setFormData({ sku: 'SP-' + Math.random().toString(36).substr(2, 6).toUpperCase(), name: '', category: 'Thiết bị Điện tử', trackingType: 'STANDARD', baseUom: 'Cái', minStock: systemRules.defaultMinStock, maxStock: 100, expiryDate: '' });
+                setFormData({ sku: 'SP-' + Math.random().toString(36).substr(2, 6).toUpperCase(), name: '', category: 'Thiết bị Điện tử', trackingType: 'STANDARD', baseUom: 'Cái', minStock: systemRules.defaultMinStock, maxStock: 100, expiryDate: '', openingQty: 0, openingWhId: warehouses[0]?.id || '' });
                 setIsEditing(false);
                 setIsModalOpen(true);
             };
@@ -983,7 +1108,9 @@
                     baseUom: p.baseUom || 'Cái',
                     minStock: p.minStock !== undefined ? p.minStock : systemRules.defaultMinStock,
                     maxStock: p.maxStock !== undefined ? p.maxStock : 100,
-                    expiryDate: p.expiryDate || ''
+                    expiryDate: p.expiryDate || '',
+                    openingQty: 0,
+                    openingWhId: warehouses[0]?.id || ''
                 });
                 setIsEditing(true);
                 setEditId(p.id);
@@ -1050,7 +1177,7 @@
 
                     {isModalOpen && (
                         <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
-                            <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+                            <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-4 space-y-2.5 max-h-[88vh] overflow-y-auto">
                                 <h3 className="font-bold text-lg text-slate-800">{isEditing ? 'Sửa thông tin SKU' : 'Thêm SKU mới'}</h3>
                                 <form onSubmit={handleSubmit} className="space-y-3">
                                     <div>
@@ -1095,6 +1222,20 @@
                                             <input type="number" min="0" value={formData.maxStock} onChange={(e) => setFormData({ ...formData, maxStock: e.target.value === '' ? '' : Number(e.target.value) })} className="w-full px-3 py-2 border rounded-xl text-sm font-bold" />
                                         </div>
                                     </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Số lượng ban đầu (Tồn kho)</label>
+                                            <input type="number" min="0" value={formData.openingQty} onChange={(e) => setFormData({ ...formData, openingQty: e.target.value === '' ? '' : Number(e.target.value) })} className="w-full px-3 py-2 border rounded-xl text-sm font-bold" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Kho lưu trữ</label>
+                                            <select value={formData.openingWhId} onChange={(e) => setFormData({ ...formData, openingWhId: e.target.value })} className="w-full px-3 py-2 border rounded-xl text-sm bg-white font-semibold">
+                                                {warehouses.length === 0 && <option value="">-- Chưa có kho --</option>}
+                                                {warehouses.map(w => <option key={w.id} value={w.id}>{w.name} ({w.code})</option>)}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    {isEditing && <p className="text-[10px] text-slate-500 -mt-1">Khi sửa SKU, số lượng nhập ở đây sẽ được cộng thêm vào tồn hiện có (để 0 nếu không nhập thêm).</p>}
                                     <div className="flex justify-end space-x-3 pt-3 border-t">
                                         <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 border rounded-xl text-xs font-semibold">Hủy</button>
                                         <button type="submit" className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow">Lưu Sản Phẩm</button>
